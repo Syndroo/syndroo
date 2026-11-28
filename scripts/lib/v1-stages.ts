@@ -36,16 +36,26 @@ export type V1Stage = {
   corePackage?: boolean;
   /** True when the published artifact must bundle private Core. */
   bundlesCore?: boolean;
+  /**
+   * True for a read-side Source package (the `@syndroo/provider-sdk/source`
+   * contract), not a publish Provider. The build/check graphs build it like
+   * any other stage, but it is never an official provider: the provider
+   * catalog generator excludes it, and no publish registry may load it.
+   */
+  sourcePackage?: boolean;
 };
 
 /** Root `engines.node` value required of every architecture-v1 package. */
 export const MIN_NODE_ENGINE = ">=24.19.0";
 
 /**
- * Build order for the eleven architecture-v1 packages.
+ * Build order for the architecture-v1 packages.
  *
- * `provider-sdk -> core -> five providers -> sdk/cli/server -> cloudflare`.
- * Never reorder a consumer before the official providers it imports.
+ * `provider-sdk -> core -> five providers -> provider-x (source) ->
+ * sdk/cli/server -> cloudflare`. Never reorder a consumer before the
+ * official providers it imports. `provider-x` sits with the provider
+ * packages because the CLI composes it, but it is a read-side Source
+ * package (`sourcePackage`), not a sixth publish provider.
  */
 export const STAGES: readonly V1Stage[] = [
   { dir: "provider-sdk", name: "@syndroo/provider-sdk" },
@@ -55,6 +65,7 @@ export const STAGES: readonly V1Stage[] = [
   { dir: "provider-linkedin", name: "@syndroo/provider-linkedin" },
   { dir: "provider-mastodon", name: "@syndroo/provider-mastodon" },
   { dir: "provider-devto", name: "@syndroo/provider-devto" },
+  { dir: "provider-x", name: "@syndroo/provider-x", sourcePackage: true },
   { dir: "sdk", name: "@syndroo/sdk" },
   { dir: "cli", name: "@syndroo/cli", bundlesCore: true },
   { dir: "server", name: "@syndroo/server", bundlesCore: true },

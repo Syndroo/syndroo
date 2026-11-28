@@ -8,7 +8,10 @@ The default CLI path is protocol v1 with three commands: `connect`, `publish`,
 and `status`. Publishing is two explicit phases. `publish` with a `prepare`
 request returns a `confirmation_required` result and an approval token; a second
 `publish` with an `execute` request carries that token. Nothing is sent until the
-execute call. The optional `server` path is separate and documented below.
+execute call. A fourth local-only command, `fetch`, collects the user's X posts
+from an official X data archive into a content repository in the same
+prepare/execute shape; the packaged Skill carries its workflow. The optional
+`server` path is separate and documented below.
 
 The install target is the CLI, provider contract, and all five official
 providers pinned to `0.7.0` in one npm command. Check that the version is

@@ -1,6 +1,6 @@
 ---
 name: syndroo
-description: Use when the user asks to publish through Syndroo, manage provider connections, read publication status, initialize a user-owned Syndroo deployment, deploy its Cloudflare Worker, connect Threads, or configure manual GitHub CI.
+description: Use when the user asks to publish through Syndroo, manage provider connections, read publication status, collect the user's X posts from an official X data archive into their content repository, initialize a user-owned Syndroo deployment, deploy its Cloudflare Worker, connect Threads, or configure manual GitHub CI.
 ---
 
 # Syndroo
@@ -18,6 +18,12 @@ The local path speaks protocol v1 with three commands: `connect`, `publish`,
 `status`.
 Publishing is two explicit phases. A `prepare` returns a frozen preview and an
 approval token; nothing is sent until a separate `execute` carries that token.
+
+A fourth local command, `fetch`, is the read-side addition: it collects the
+user's own X posts from the official X data archive into a content repository,
+in the same prepare → execute shape. It is local-CLI only — no server or SDK
+surface carries it — and it never touches a network: the archive is a file the
+user downloads from X. See "Collecting from X" below.
 
 The repository prepares a `0.7.0` npm release; registry availability is not
 implied by this file. If the CLI is missing and the user asks you to install it,
@@ -210,6 +216,52 @@ stderr — and the approval token is never echoed as a second payload.
 single read: no polling, no provider call, no send. An operation whose stored
 state has not settled is labelled `Last recorded status:`, so a stored record
 cannot be read as a live confirmation.
+
+## Collecting from X (`fetch`)
+
+`syndroo fetch` imports the user's own X posts into a grantdai-data content
+repository as bilingual Markdown. The transport is the **official X data
+archive only**: no scraping (X's terms prohibit it) and no API (it is paid).
+
+1. **Get the archive.** The user requests it in X: Settings → Your account →
+   Download an archive of your data. X takes hours to a day to prepare it;
+   the user downloads the zip and gives you its path. An already-extracted
+   archive directory works too. Nothing can be collected before this file
+   exists, and posts the user deleted are not in it.
+2. **Write the editorial file.** Translations and titles are yours, not the
+   tool's. For each post in the window, keyed by post id, supply `slug`,
+   `titleZh`, `titleEn`, `tags` (only `ai`, `agents`, `engineering`,
+   `society`, `games`), `enText`, and `threadEn` for thread parts. The
+   Chinese text is the author's own and is used verbatim; pass `zhText`
+   only for a correction the user has approved. A missing `enText` is not
+   an error at prepare — the draft carries a placeholder instead.
+3. **Dry-run, then prepare.** `syndroo fetch --archive <zip> --target <repo>
+   --editorial <file> --since <YYYY-MM-DD> --until <YYYY-MM-DD> --dry-run
+   --json` shows the frozen plan and writes nothing but archive scratch.
+   Without `--dry-run`, prepare freezes the plan and writes a draft
+   workspace (its path is in the result as `drafts`): Chinese files are
+   final, English files hold your editorial text or the placeholder.
+4. **Fill the drafts.** Replace every `<!-- syndroo:fetch translation
+   pending -->` in the English drafts with the real translation. For a
+   video post, also place its poster image at the `assets/tweets/<NN>-<k>.jpg`
+   path the plan names inside the drafts — the archive carries the video
+   file, not a still frame. Do not edit the Chinese drafts: execute verifies
+   their hashes against the frozen plan and refuses drift.
+5. **Execute.** `printf '%s' '{"approvalToken":"…"}' | syndroo fetch
+   --execute --json` — the token travels only on stdin, as with `publish`.
+   `--yes` on the prepare call executes in one step, but only succeeds when
+   the editorial file was complete and no poster is pending; it bypasses no
+   check. Execute refuses (nothing written) when a translation placeholder
+   remains, a poster or media file is missing, or the repository or ledger
+   moved since prepare — prepare again in that case rather than forcing it.
+   An `unknown` result means some files may be written: inspect the
+   repository, never rerun the plan blindly.
+6. **Verify and publish the repository.** `syndroo status --fetch --json`
+   shows the ledger (imported count, last number, last post) and recent
+   runs. Then follow the user's established flow for the repository itself:
+   commit and push it, trigger the site's build, and verify the new pages
+   live before reporting success. Re-running the same window imports
+   nothing twice; the ledger, not the archive, decides what is new.
 
 ## Account connection
 

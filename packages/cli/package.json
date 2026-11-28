@@ -2,7 +2,7 @@
   "name": "@syndroo/cli",
   "version": "0.7.2",
   "type": "module",
-  "description": "Local-first Syndroo CLI: connect, prepare, confirm, execute and query status for content publishing.",
+  "description": "Local-first Syndroo CLI: connect, prepare, confirm, execute and query status for content publishing; fetch collects posts from an official X data archive.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -50,6 +50,7 @@
   "devDependencies": {
     "@syndroo/core": "0.7.2",
     "@syndroo/provider-sdk": "0.7.2",
+    "@syndroo/provider-x": "0.7.2",
     "@syndroo/sdk": "0.7.2",
     "@types/node": "^26.4.0",
     "esbuild": "0.28.1",

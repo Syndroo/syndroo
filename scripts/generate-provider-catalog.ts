@@ -64,11 +64,15 @@ export type OfficialProviderStage = {
 /**
  * The five official providers, derived from `scripts/lib/v1-stages.ts` so the
  * catalog and the build/check graphs can never disagree about which packages
- * are official. `@syndroo/provider-sdk` is the contract, not a provider.
+ * are official. `@syndroo/provider-sdk` is the contract, not a provider, and
+ * a `sourcePackage` stage (`@syndroo/provider-x`) is a read-side Source, not
+ * a publish provider: it is built by the graph but never catalogued here.
  */
 export function officialProviderStages(): readonly OfficialProviderStage[] {
   return STAGES.flatMap((stage) =>
-    stage.dir.startsWith("provider-") && stage.name !== "@syndroo/provider-sdk"
+    stage.dir.startsWith("provider-") &&
+    stage.name !== "@syndroo/provider-sdk" &&
+    stage.sourcePackage !== true
       ? [{ id: stage.dir.slice("provider-".length), dir: stage.dir, name: stage.name }]
       : [],
   );

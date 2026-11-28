@@ -153,7 +153,7 @@ function main(): number {
 
   let staticFailures = 0;
 
-  // 1. Workspace list is exactly the eleven architecture-v1 packages.
+  // 1. Workspace list is exactly the architecture-v1 packages.
   const root = readManifest(".");
   if (root === undefined) {
     console.log("[static] FAIL  root package.json is missing");
