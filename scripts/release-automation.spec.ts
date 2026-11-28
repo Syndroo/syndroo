@@ -39,7 +39,7 @@ const BASELINE_TAG = "v0.7.2";
 const BASELINE_SHA = "4bb57531fea9089c8bb31e5456992e1b53924aed";
 const RELEASE_SHA = "1111111111111111111111111111111111111111";
 const EXPECTED_RELEASE_PLEASE_VERSION = "17.3.0";
-const EXPECTED_WORKSPACES = 11;
+const EXPECTED_WORKSPACES = 12;
 const DEPENDENCY_SECTIONS = [
   "dependencies",
   "devDependencies",
@@ -416,7 +416,7 @@ describe("release automation fixture", () => {
     );
     assert.deepEqual(Object.keys(config.packages), ["."]);
     assert.equal(config.packages["."].component, "syndroo");
-    assert.equal(genericFiles.length, 5, "generic provider files");
+    assert.equal(genericFiles.length, 6, "generic provider files");
 
     const manifest = jsonAt(await readRepositoryFiles(), MANIFEST_PATH);
     assert.deepEqual(manifest, { ".": BASELINE_VERSION });
@@ -428,7 +428,7 @@ describe("release automation fixture", () => {
       .map((entry) => entry.path)
       .filter((path) => !files.has(path));
     assert.deepEqual(missing, [], "extra files missing from the fixture map");
-    assert.equal(extraFiles.length, 67);
+    assert.equal(extraFiles.length, 74);
   });
 
   it("bumps a fix to 0.7.3", async () => {

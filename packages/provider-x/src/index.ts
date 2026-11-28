@@ -53,7 +53,7 @@ export { parseArchive, parseArchiveAccount, parseArchiveDate, parseYtdArray, toT
 export type { XArchiveAccount } from "./archive.js";
 
 /** Package version. Must stay identical to `package.json` `version`. */
-export const X_SOURCE_VERSION = "0.7.2"; // x-release-please-version
+export const X_PROVIDER_VERSION = "0.7.2"; // x-release-please-version
 
 /** Source id. Also the package-name suffix. */
 export const X_SOURCE_ID = "x";
@@ -75,7 +75,7 @@ export type XArchiveParts = {
 export const X_SOURCE_MANIFEST: SourceManifest = {
   id: X_SOURCE_ID,
   name: "X (official data archive)",
-  version: X_SOURCE_VERSION,
+  version: X_PROVIDER_VERSION,
   apiVersion: 1,
   // The archive transport is handed local file contents by the host and
   // touches no network itself; it declares no egress.

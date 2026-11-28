@@ -14,7 +14,7 @@ import {
 } from "./lib/local-release.js";
 
 /**
- * The local release loop packs ten public packages and installs seven of them
+ * The local release loop packs eleven public packages and installs eight of them
  * globally. These tests pin the exact membership of both sets and the exact
  * shape of the install arguments, because three real failures motivated the
  * scripts: a bare `artifacts/...` path read by npm as a GitHub shorthand, an
@@ -24,7 +24,7 @@ import {
 
 const VERSION = "0.7.0";
 
-/** The ten public workspaces, sorted. `@syndroo/core` is deliberately absent. */
+/** The eleven public workspaces, sorted. `@syndroo/core` is deliberately absent. */
 const PUBLIC_PACKAGES = [
   "@syndroo/cli",
   "@syndroo/cloudflare",
@@ -34,11 +34,12 @@ const PUBLIC_PACKAGES = [
   "@syndroo/provider-mastodon",
   "@syndroo/provider-sdk",
   "@syndroo/provider-threads",
+  "@syndroo/provider-x",
   "@syndroo/sdk",
   "@syndroo/server",
 ] as const;
 
-/** The seven packages a global install needs: the CLI plugins, not libraries. */
+/** The eight packages a global install needs: the CLI plugins, not libraries. */
 const INSTALL_PACKAGES = [
   "@syndroo/cli",
   "@syndroo/provider-bluesky",
@@ -47,17 +48,18 @@ const INSTALL_PACKAGES = [
   "@syndroo/provider-mastodon",
   "@syndroo/provider-sdk",
   "@syndroo/provider-threads",
+  "@syndroo/provider-x",
 ] as const;
 
 describe("public workspace list", () => {
-  it("is exactly the ten public packages and never the private Core package", () => {
+  it("is exactly the eleven public packages and never the private Core package", () => {
     assert.deepEqual(publicPackageNames(), [...PUBLIC_PACKAGES]);
     assert.equal(publicPackageNames().includes("@syndroo/core"), false);
   });
 });
 
 describe("global install set", () => {
-  it("is exactly the seven CLI plugins and excludes the libraries", () => {
+  it("is exactly the eight CLI plugins and excludes the libraries", () => {
     assert.deepEqual(globalInstallPackageNames(), [...INSTALL_PACKAGES]);
 
     for (const library of ["@syndroo/sdk", "@syndroo/server", "@syndroo/cloudflare"]) {
@@ -94,6 +96,7 @@ describe("install arguments", () => {
       "./artifacts/syndroo-provider-mastodon-0.7.0.tgz",
       "./artifacts/syndroo-provider-sdk-0.7.0.tgz",
       "./artifacts/syndroo-provider-threads-0.7.0.tgz",
+      "./artifacts/syndroo-provider-x-0.7.0.tgz",
     ]);
   });
 });

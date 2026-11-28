@@ -94,6 +94,16 @@
         },
         {
           "type": "json",
+          "path": "packages/cli/package.json",
+          "jsonpath": "$['devDependencies']['@syndroo/provider-x']"
+        },
+        {
+          "type": "json",
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['packages/cli']['devDependencies']['@syndroo/provider-x']"
+        },
+        {
+          "type": "json",
           "path": "packages/server/package.json",
           "jsonpath": "$.version"
         },
@@ -264,6 +274,26 @@
         },
         {
           "type": "json",
+          "path": "packages/provider-x/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['packages/provider-x'].version"
+        },
+        {
+          "type": "json",
+          "path": "packages/provider-x/package.json",
+          "jsonpath": "$['dependencies']['@syndroo/provider-sdk']"
+        },
+        {
+          "type": "json",
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['packages/provider-x']['dependencies']['@syndroo/provider-sdk']"
+        },
+        {
+          "type": "json",
           "path": "packages/provider-linkedin/package.json",
           "jsonpath": "$.version"
         },
@@ -341,6 +371,10 @@
         {
           "type": "generic",
           "path": "packages/provider-threads/src/index.ts"
+        },
+        {
+          "type": "generic",
+          "path": "packages/provider-x/src/index.ts"
         }
       ]
     }
