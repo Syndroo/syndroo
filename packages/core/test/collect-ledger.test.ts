@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assemble } from '../src/collect/assemble.js';
-import { assignNumbers, ledgerNumber } from '../src/collect/ledger.js';
+import { assignNumbers } from '../src/collect/ledger.js';
 import type { Ledger, SourcePost } from '../src/collect/types.js';
 
 /**
@@ -37,7 +37,7 @@ describe('assignNumbers', () => {
             { postId: '101', number: 32, slug: 'slug-101' },
             { postId: '102', number: 33, slug: 'slug-102' },
         ]);
-        expect(ledgerNumber(result.ledger, '101')).toBe(32);
+        expect(result.ledger['101']?.number).toBe(32);
     });
 
     it('is idempotent: the same input twice assigns nothing new', () => {
@@ -54,7 +54,7 @@ describe('assignNumbers', () => {
             { postId: '100', number: 42, slug: 'slug-100' },
             { postId: '102', number: 43, slug: 'slug-102' },
         ]);
-        expect(ledgerNumber(result.ledger, '101')).toBe(41);
+        expect(result.ledger['101']?.number).toBe(41);
         expect(existing).toEqual({ '101': { number: 41, slug: 'slug-101' } });
     });
 });

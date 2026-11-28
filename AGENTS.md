@@ -105,7 +105,7 @@ never be listed as a publish provider or added to the provider catalog.
   input after confirmation. `execute` sends only against an approval token that
   still matches the frozen binding.
 - The `fetch` family keeps its own state under `<stateRoot>/fetch/` (plans,
-  drafts, ledger, runs) under the same write lock. Prepare freezes the plan
+  drafts, ledger) under the same write lock. Prepare freezes the plan
   and the Chinese drafts; the English drafts and video posters are finished
   by the agent inside the draft workspace, and execute re-verifies the
   Chinese draft hashes, the absence of translation placeholders, the plan's

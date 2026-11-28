@@ -44,8 +44,3 @@ export function assignNumbers(input: AssignNumbersInput): AssignNumbersResult {
     }
     return { ledger: updated, assignments };
 }
-
-/** The number a post was ledgered under, or undefined when un-ledgered. */
-export function ledgerNumber(ledger: Ledger, postId: string): number | undefined {
-    return ledger[postId]?.number;
-}

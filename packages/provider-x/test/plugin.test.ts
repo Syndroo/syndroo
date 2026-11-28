@@ -28,8 +28,10 @@ const SMALL_PARTS: XArchiveParts = {
   tweetsParts: [TWEETS_PART0],
 };
 
+const WINDOW = { since: "2025-11-11T00:00:00.000Z", until: "2025-11-13T00:00:00.000Z", account: ACCOUNT };
+
 describe("manifest", () => {
-  it("declares zero network egress and the archive-parts connect option", () => {
+  it("declares zero network egress and the account connect option", () => {
     expect(plugin.manifest.id).toBe("x");
     expect(plugin.manifest.apiVersion).toBe(1);
     expect(plugin.manifest.egress).toEqual({ fixedOrigins: [] });
@@ -38,97 +40,73 @@ describe("manifest", () => {
       required?: string[];
       properties?: Record<string, unknown>;
     };
-    expect(schema.required).toEqual(["archive"]);
-    expect(schema.properties?.["archive"]).toBeDefined();
+    expect(schema.required).toEqual(["account"]);
+    expect(schema.properties?.["account"]).toBeDefined();
   });
 });
 
 describe("connect + fetch", () => {
-  it("verifies the archive identity and fetches a window of its posts", async () => {
+  it("verifies the archive identity from the account body and fetches a window of its posts", async () => {
     const source = createXArchiveSource();
-    const identity = await source.connect.verify({ archive: FULL_PARTS }, context);
+    const identity = await source.connect.verify({ account: ACCOUNT_JS }, context);
     expect(identity.account).toEqual(ACCOUNT);
     expect(identity.presentation).toEqual({
       accountName: "daiyanze",
       profileUrl: "https://x.com/daiyanze",
     });
 
-    const all = await source.fetch(
-      { since: "2025-11-11T00:00:00.000Z", until: "2025-11-13T00:00:00.000Z", account: ACCOUNT },
-      context,
-    );
+    const all = await source.fetch({ ...WINDOW, sourceConfig: { archive: FULL_PARTS } }, context);
     expect(all.posts).toHaveLength(9);
     expect(all.posts[0]?.createdAt).toBe("2025-11-12T07:16:24+09:00");
 
     const morning = await source.fetch(
-      { since: "2025-11-12T00:00:00.000Z", until: "2025-11-12T03:00:00.000Z", account: ACCOUNT },
+      {
+        since: "2025-11-12T00:00:00.000Z",
+        until: "2025-11-12T03:00:00.000Z",
+        account: ACCOUNT,
+        sourceConfig: { archive: FULL_PARTS },
+      },
       context,
     );
     expect(morning.posts.map((post) => post.id)).toEqual(["1002", "1003", "1004"]);
+
+    const small = await source.fetch({ ...WINDOW, sourceConfig: { archive: SMALL_PARTS } }, context);
+    expect(small.posts).toHaveLength(5);
   });
 
-  it("refuses fetch before connect supplied archive parts", async () => {
+  it("refuses fetch without archive parts in sourceConfig", async () => {
+    const source = createXArchiveSource();
+    await source.connect.verify({ account: ACCOUNT_JS }, context);
+    await expect(source.fetch(WINDOW, context)).rejects.toThrow(XArchiveError);
+    await expect(source.fetch({ ...WINDOW, sourceConfig: {} }, context)).rejects.toThrow(XArchiveError);
+    await expect(source.fetch({ ...WINDOW, sourceConfig: { unrelated: true } }, context)).rejects.toThrow(
+      XArchiveError,
+    );
+  });
+
+  it("refuses connect without the account body", async () => {
+    const source = createXArchiveSource();
+    await expect(source.connect.verify({}, context)).rejects.toThrow(XArchiveError);
+    await expect(source.connect.verify({ account: 42 }, context)).rejects.toThrow(XArchiveError);
+    await expect(source.connect.verify({ account: "" }, context)).rejects.toThrow(XArchiveError);
+  });
+
+  it("fails closed on a malformed sourceConfig.archive", async () => {
     const source = createXArchiveSource();
     await expect(
+      source.fetch({ ...WINDOW, sourceConfig: { archive: { account: 42, tweetsParts: [TWEETS_PART0] } } }, context),
+    ).rejects.toThrow(XArchiveError);
+    await expect(
+      source.fetch({ ...WINDOW, sourceConfig: { archive: { account: ACCOUNT_JS, tweetsParts: [] } } }, context),
+    ).rejects.toThrow(XArchiveError);
+    await expect(
       source.fetch(
-        { since: "2025-11-11T00:00:00.000Z", until: "2025-11-13T00:00:00.000Z", account: ACCOUNT },
+        { ...WINDOW, sourceConfig: { archive: { account: ACCOUNT_JS, tweetsParts: [TWEETS_PART0], mediaFiles: "nope" } } },
         context,
       ),
     ).rejects.toThrow(XArchiveError);
-  });
-
-  it("refuses connect without archive parts", async () => {
-    await expect(createXArchiveSource().connect.verify({}, context)).rejects.toThrow(XArchiveError);
-  });
-
-  it("fails closed on malformed connect archive parts", async () => {
-    const source = createXArchiveSource();
-    await expect(source.connect.verify({ archive: { account: 42, tweetsParts: [TWEETS_PART0] } }, context)).rejects.toThrow(
+    await expect(source.fetch({ ...WINDOW, sourceConfig: { archive: "not-parts" } }, context)).rejects.toThrow(
       XArchiveError,
     );
-    await expect(source.connect.verify({ archive: { account: ACCOUNT_JS, tweetsParts: [] } }, context)).rejects.toThrow(
-      XArchiveError,
-    );
-    await expect(
-      source.connect.verify({ archive: { account: ACCOUNT_JS, tweetsParts: [TWEETS_PART0], mediaFiles: "nope" } }, context),
-    ).rejects.toThrow(XArchiveError);
-  });
-});
-
-describe("fetch sourceConfig.archive", () => {
-  const WINDOW = { since: "2025-11-11T00:00:00.000Z", until: "2025-11-13T00:00:00.000Z", account: ACCOUNT };
-
-  it("reads the archive sourceConfig names, without rebinding the instance", async () => {
-    const source = createXArchiveSource();
-    await source.connect.verify({ archive: FULL_PARTS }, context);
-
-    const overridden = await source.fetch({ ...WINDOW, sourceConfig: { archive: SMALL_PARTS } }, context);
-    expect(overridden.posts).toHaveLength(5);
-
-    // The override is per-fetch: the connect-bound archive still answers.
-    const fallback = await source.fetch(WINDOW, context);
-    expect(fallback.posts).toHaveLength(9);
-  });
-
-  it("fetches from sourceConfig alone, with no preceding connect", async () => {
-    const source = createXArchiveSource();
-    const result = await source.fetch({ ...WINDOW, sourceConfig: { archive: SMALL_PARTS } }, context);
-    expect(result.posts).toHaveLength(5);
-  });
-
-  it("fails closed on a malformed sourceConfig.archive instead of using the bound archive", async () => {
-    const source = createXArchiveSource();
-    await source.connect.verify({ archive: FULL_PARTS }, context);
-    await expect(source.fetch({ ...WINDOW, sourceConfig: { archive: { account: "", tweetsParts: [] } } }, context)).rejects.toThrow(
-      XArchiveError,
-    );
-    await expect(source.fetch({ ...WINDOW, sourceConfig: { archive: "not-parts" } }, context)).rejects.toThrow(XArchiveError);
-  });
-
-  it("ignores a sourceConfig without an archive key and uses the bound archive", async () => {
-    const source = createXArchiveSource();
-    await source.connect.verify({ archive: FULL_PARTS }, context);
-    const result = await source.fetch({ ...WINDOW, sourceConfig: { unrelated: true } }, context);
-    expect(result.posts).toHaveLength(9);
   });
 });

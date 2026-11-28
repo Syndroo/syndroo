@@ -8,6 +8,7 @@ import {
   assignNumbers,
   CollectError,
   convert,
+  jstDate,
   validatePlan,
 } from "@syndroo/core";
 import type {
@@ -45,9 +46,9 @@ import {
   sha256Hex,
   withFetchLock,
   writeDraftFile,
+  writeFileUnder,
   writeLedgerFile,
   writePlan,
-  appendRun,
 } from "../runtime/fetch/store.js";
 import type { FetchPlanRecord } from "../runtime/fetch/store.js";
 import { listZipEntries, MAX_ARCHIVE_FILE_BYTES, ZipError } from "../runtime/fetch/zip.js";
@@ -113,26 +114,7 @@ function nextDay(date: string): string {
 }
 
 function jstToday(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Tokyo",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
-
-const JST_FORMAT = new Intl.DateTimeFormat("en-US", {
-  timeZone: "Asia/Tokyo",
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
-
-/** The Asia/Tokyo calendar date of an ISO instant, for the ledger summary. */
-function jstDateOf(iso: string): string {
-  const parts: Record<string, string> = {};
-  for (const part of JST_FORMAT.formatToParts(new Date(iso))) parts[part.type] = part.value;
-  return `${parts["year"]}-${parts["month"]}-${parts["day"]}`;
+  return jstDate(new Date().toISOString());
 }
 
 /** The highest `<NN>.` file number in the target's tweets directories. */
@@ -343,17 +325,6 @@ function buildEditorial(
   return { editorial, pending };
 }
 
-/** Writes one extracted archive file inside the scratch directory. */
-async function writeScratchFile(directory: string, name: string, bytes: Buffer): Promise<void> {
-  const segments = name.split("/").filter((segment) => segment.length > 0 && segment !== ".");
-  let current = directory;
-  for (const segment of segments.slice(0, -1)) {
-    current = path.join(current, segment);
-    await ensureOwnedDirectory(current);
-  }
-  await replaceOwnedFile(current, segments[segments.length - 1] as string, bytes);
-}
-
 type ResolvedArchive = {
   readonly dir: string;
   /** Removes a temporary extraction (dry runs only); absent otherwise. */
@@ -372,7 +343,7 @@ async function extractZipInto(bytes: Buffer, directory: string): Promise<void> {
   for (const entry of entries) {
     if (entry.isDirectory) continue;
     try {
-      await writeScratchFile(directory, entry.name, entry.read());
+      await writeFileUnder(directory, entry.name, entry.read());
     } catch (error) {
       if (error instanceof ZipError) throw fetchError("FETCH_ARCHIVE_INVALID");
       throw error;
@@ -483,10 +454,12 @@ async function prepareWithArchive(
   let identity: VerifiedIdentity;
   let fetched: SourceFetchResult;
   try {
-    // The host reads the archive; the plugin receives its text parts and
-    // performs no I/O of its own (the Source boundary's design rule).
+    // The host reads the archive; the plugin performs no I/O of its own
+    // (the Source boundary's design rule). Connect receives the account.js
+    // body alone — it proves the identity — and the full text parts travel
+    // once, through fetch's `sourceConfig`.
     const parts = await readArchiveParts(archiveDir);
-    identity = await source.connect.verify({ archive: parts }, sourceContext);
+    identity = await source.connect.verify({ account: parts.account }, sourceContext);
     fetched = await source.fetch(
       { since: window.since, until: window.until, account: identity.account, sourceConfig: { archive: parts } },
       sourceContext,
@@ -528,9 +501,6 @@ async function prepareWithArchive(
     const skipped = units.length - newUnits.length;
 
     if (newUnits.length === 0) {
-      if (!dryRun) {
-        await appendRun(root, { at: now, kind: "prepare", status: "succeeded", posts: 0, files: 0 });
-      }
       const result: FetchPrepareResult = {
         status: dryRun ? "dry_run" : "succeeded",
         account,
@@ -631,12 +601,10 @@ async function prepareWithArchive(
       assignments,
       files: plan.files.map((file) => ({ path: file.path, sha256: sha256Hex(file.content) })),
       media: plan.media,
-      pendingTranslations: pending,
-      pendingPosters,
       missingMedia,
       ledgerDigest: ledgerDigest(ledger),
       repoMaxNumber,
-      headDates: Object.fromEntries(newUnits.map((unit) => [unit.head.id, jstDateOf(unit.head.createdAt)])),
+      headDates: Object.fromEntries(newUnits.map((unit) => [unit.head.id, jstDate(unit.head.createdAt)])),
     };
     await writePlan(root, record);
     for (const file of plan.files) {
@@ -647,15 +615,6 @@ async function prepareWithArchive(
       await ensureOwnedDirectory(path.join(planDraftsDirectory(root, planId), "assets"));
       await ensureOwnedDirectory(assetsDir);
     }
-    await appendRun(root, {
-      at: now,
-      kind: "prepare",
-      status: "confirmation_required",
-      planId,
-      posts: newUnits.length,
-      files: plan.files.length,
-    });
-
     const result: FetchPrepareResult = {
       status: "confirmation_required",
       planId,
@@ -828,13 +787,6 @@ async function runExecute(ctx: CommandContext, plan: FetchPlanRecord): Promise<F
       }
     } catch {
       await writePlan(root, { ...plan, status: "unknown" });
-      await appendRun(root, {
-        at: now,
-        kind: "execute",
-        status: "unknown",
-        planId: plan.planId,
-        files: writtenFiles,
-      });
       return {
         status: "unknown",
         planId: plan.planId,
@@ -886,13 +838,6 @@ async function runExecute(ctx: CommandContext, plan: FetchPlanRecord): Promise<F
         ledgerCount: result.ledger.count,
         lastNumber: result.ledger.lastNumber,
       },
-    });
-    await appendRun(root, {
-      at: now,
-      kind: "execute",
-      status: "succeeded",
-      planId: plan.planId,
-      files: writtenFiles,
     });
     return result;
   });

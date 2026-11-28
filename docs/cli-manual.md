@@ -292,7 +292,7 @@ through `status --connections`; an unknown id is `NOT_FOUND` and a repeated id i
 | `--connections` | List stored connections. May be combined with `--provider`. |
 | `--operation <operationId>` | Read one operation. |
 | `--operations` | Page through operation summaries. |
-| `--fetch` | Fetch ledger summary and recent fetch runs. |
+| `--fetch` | Fetch ledger summary. |
 | `--limit <count>` | Page size for `--operations`, 1 to 100. |
 | `--cursor <cursor>` | Opaque cursor for `--operations`. |
 

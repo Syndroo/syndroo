@@ -23,15 +23,13 @@
  *   `archiveFile`, whose bytes the host resolves itself.
  * - Identity needs no credential: the archive's own `account.js` is the
  *   proof, and `connect` returns it as the verified identity.
- * - Archive plumbing: the parts are bound when the plugin instance is
- *   created (`createXArchiveSource`) or by the `connect` call that precedes
- *   `fetch` on the same instance. A single `fetch` may override them
- *   through the contract's `sourceConfig.archive`, which names the archive
- *   that one fetch reads without rebinding the instance; when
- *   `sourceConfig` carries no `archive`, the bound parts are used. Parts
- *   are validated structurally at the boundary and a present but malformed
- *   value fails closed rather than silently reading a different archive
- *   than the caller named.
+ * - Archive plumbing: the parts travel through exactly one channel —
+ *   `fetch`'s `sourceConfig.archive`, the archive that one fetch reads.
+ *   `connect` receives only the `account.js` body, which is all identity
+ *   verification needs; the plugin keeps no per-instance archive state.
+ *   Parts are validated structurally at the boundary and a missing or
+ *   malformed value fails closed rather than silently reading a different
+ *   archive than the caller named.
  *
  * The module is inert on import: nothing is read or parsed until `connect`
  * or `fetch` runs.
@@ -47,7 +45,7 @@ import type {
   VerifiedIdentity,
 } from "@syndroo/provider-sdk/source";
 
-import { parseArchive, XArchiveError } from "./archive.js";
+import { isRecord, parseArchive, parseArchiveAccount, XArchiveError } from "./archive.js";
 
 export { parseArchive, parseArchiveAccount, parseArchiveDate, parseYtdArray, toTokyoIso, XArchiveError } from "./archive.js";
 export type { XArchiveAccount } from "./archive.js";
@@ -84,31 +82,18 @@ export const X_SOURCE_MANIFEST: SourceManifest = {
     connectOptions: {
       type: "object",
       additionalProperties: false,
-      required: ["archive"],
+      required: ["account"],
       properties: {
-        archive: {
-          type: "object",
-          additionalProperties: false,
-          required: ["account", "tweetsParts"],
-          properties: {
-            account: { type: "string", minLength: 1 },
-            tweetsParts: { type: "array", minItems: 1, items: { type: "string" } },
-            mediaFiles: { type: "array", items: { type: "string" } },
-          },
-        },
+        account: { type: "string", minLength: 1 },
       },
     },
   },
 };
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * Validates one archive-parts value at the plugin boundary. The shape is
- * the plugin's own vocabulary (connect options and `sourceConfig` alike):
- * anything present but malformed is a caller error, never a fallback.
+ * the plugin's own vocabulary: anything malformed is a caller error,
+ * never a fallback.
  */
 function archivePartsFrom(value: unknown, role: string): XArchiveParts {
   if (!isRecord(value)) {
@@ -137,37 +122,33 @@ function archivePartsFrom(value: unknown, role: string): XArchiveParts {
   };
 }
 
-/** The archive parts a connect call carries; the key itself is required. */
-function connectPartsFrom(options: JsonObject): XArchiveParts {
-  if (!("archive" in options)) {
-    throw new XArchiveError("connect options must carry the archive parts under `archive`");
-  }
-  return archivePartsFrom(options["archive"], "connect options");
-}
-
 /**
- * The per-fetch archive override from `sourceConfig`, if any. Absent config
- * or an absent key means "no override"; a present key with a malformed
- * value is a caller error, not a fallback.
+ * The archive parts a fetch reads, from its `sourceConfig` — the one
+ * channel parts travel through. An absent config or key is a caller
+ * error: fetch never falls back to some other archive.
  */
-function fetchPartsOverride(sourceConfig: JsonObject | undefined): XArchiveParts | undefined {
-  if (!sourceConfig || !("archive" in sourceConfig)) return undefined;
+function fetchPartsFrom(sourceConfig: JsonObject | undefined): XArchiveParts {
+  if (!sourceConfig || !("archive" in sourceConfig)) {
+    throw new XArchiveError("fetch requires the archive parts under sourceConfig.archive");
+  }
   return archivePartsFrom(sourceConfig["archive"], "sourceConfig");
 }
 
 /**
- * Creates a Source plugin, optionally bound to one archive's parts. With
- * no argument, the parts come from the `connect` options of the same
- * instance.
+ * Creates a Source plugin. The plugin is stateless: identity comes from
+ * the `account.js` body handed to `connect`, and each `fetch` names its
+ * archive through `sourceConfig`.
  */
-export function createXArchiveSource(boundParts?: XArchiveParts): SourcePlugin {
-  let bound = boundParts === undefined ? undefined : archivePartsFrom(boundParts, "createXArchiveSource");
+export function createXArchiveSource(): SourcePlugin {
   return {
     manifest: X_SOURCE_MANIFEST,
     connect: {
       async verify(options: JsonObject, context: SourceContext): Promise<VerifiedIdentity> {
-        bound = connectPartsFrom(options);
-        const { account } = parseArchive(bound);
+        const accountText = options["account"];
+        if (typeof accountText !== "string" || accountText.length === 0) {
+          throw new XArchiveError("connect options must carry the account.js body under `account`");
+        }
+        const account = parseArchiveAccount(accountText);
         return {
           account: { provider: X_SOURCE_ID, accountId: account.accountId, origin: X_ORIGIN },
           evidence: [
@@ -186,11 +167,7 @@ export function createXArchiveSource(boundParts?: XArchiveParts): SourcePlugin {
       },
     },
     async fetch(input: SourceFetchInput, _context: SourceContext): Promise<SourceFetchResult> {
-      const parts = fetchPartsOverride(input.sourceConfig) ?? bound;
-      if (!parts) {
-        throw new XArchiveError("fetch called before connect supplied archive parts and sourceConfig carried none");
-      }
-      const { posts } = parseArchive(parts);
+      const { posts } = parseArchive(fetchPartsFrom(input.sourceConfig));
       const sinceMs = Date.parse(input.since);
       const untilMs = Date.parse(input.until);
       return {
@@ -204,6 +181,6 @@ export function createXArchiveSource(boundParts?: XArchiveParts): SourcePlugin {
   };
 }
 
-/** The default plugin instance, configured per use through `connect`. */
+/** The default plugin instance; it is stateless, so one serves every use. */
 const plugin: SourcePlugin = createXArchiveSource();
 export default plugin;

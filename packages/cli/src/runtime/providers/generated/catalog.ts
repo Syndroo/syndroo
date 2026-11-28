@@ -26,7 +26,7 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
     "provider": "bluesky",
     "packageName": "@syndroo/provider-bluesky",
     "resolvedRoot": "packages/provider-bluesky",
-    "artifactFingerprint": "9bf6cd548d60e331e1e82288a69a435ce1010cb90972f141ada7ed3a8910aebb",
+    "artifactFingerprint": "c4493a116be8b15a8476d0bd6714d2cb4a739c7aac6c35465b0510b893509e78",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [
@@ -86,7 +86,7 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
     "provider": "devto",
     "packageName": "@syndroo/provider-devto",
     "resolvedRoot": "packages/provider-devto",
-    "artifactFingerprint": "3231b0d9ee454a8e6c40090e0e0408886d1b4c34c472339b93fa969ed2dcd9a7",
+    "artifactFingerprint": "ce7931015ede9442cba49a86dbf59935015fc9f3150d7257758b0c728853e583",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [
@@ -170,7 +170,7 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
     "provider": "linkedin",
     "packageName": "@syndroo/provider-linkedin",
     "resolvedRoot": "packages/provider-linkedin",
-    "artifactFingerprint": "20a56afdb8654f9e15b7832e8d4e21d54d88ae07b5a339a1e8c2dd33aac5b51b",
+    "artifactFingerprint": "08e6cd0ee520d01af7c63735022f8d40f79d43bf5d18c914067d9c83d20929a4",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [
@@ -281,7 +281,7 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
     "provider": "mastodon",
     "packageName": "@syndroo/provider-mastodon",
     "resolvedRoot": "packages/provider-mastodon",
-    "artifactFingerprint": "1b11576d7490b60e14bf38858c7666554e1d94472b1dc5eec236a8f50cdb657a",
+    "artifactFingerprint": "ddb4d527d35fd5ac132d3c5f1b4cfc9a1b12acfe70efdd011354e912671926ac",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [
@@ -368,7 +368,7 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
     "provider": "threads",
     "packageName": "@syndroo/provider-threads",
     "resolvedRoot": "packages/provider-threads",
-    "artifactFingerprint": "c37490a26fc87de9bbfcfbbe08ccade650ddfed23ea71f58eb2eccf7d9b54c14",
+    "artifactFingerprint": "760f3e31ab4f43a4e0ad27b6187b134f08c48fa9a69aaf0162bc2db8d5c48aa0",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [

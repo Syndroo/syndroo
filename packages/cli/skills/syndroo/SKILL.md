@@ -265,8 +265,8 @@ output file by file.
    An `unknown` result means some files may be written: inspect the
    repository, never rerun the plan blindly.
 6. **Verify and publish the repository.** `syndroo status --fetch --json`
-   shows the ledger (imported count, last number, last post) and recent
-   runs. Then follow the user's established flow for the repository itself:
+   shows the ledger (imported count, last number, last post). Then follow
+   the user's established flow for the repository itself:
    commit and push it, trigger the site's build, and verify the new pages
    live before reporting success. Re-running the same window imports
    nothing twice; the ledger, not the archive, decides what is new.

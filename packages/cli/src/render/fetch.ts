@@ -93,15 +93,6 @@ export function renderFetchStatus(result: FetchStatusResult): string[] {
     `  last number: ${result.ledger.lastNumber ?? "none"}`,
     `  last imported post: ${result.ledger.lastPostId === null ? "none" : escapeControls(result.ledger.lastPostId)}`,
     `  last imported date: ${result.ledger.lastPostDate ?? "none"}`,
-    "  recent fetch runs:",
-    ...(result.runs.length > 0
-      ? result.runs.map(
-          (run) =>
-            `  ${escapeControls(run.at)} ${escapeControls(run.kind)} ${escapeControls(run.status)}` +
-            (run.posts === undefined ? "" : ` posts=${run.posts}`) +
-            (run.files === undefined ? "" : ` files=${run.files}`),
-        )
-      : ["  none"]),
   ];
 
   return lines;

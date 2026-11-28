@@ -416,11 +416,6 @@ describe("fetch command family", () => {
     expect(statusResult.ledger.lastNumber).toBe(34);
     expect(statusResult.ledger.lastPostId).toBe("1008");
     expect(statusResult.ledger.lastPostDate).toBe("2025-11-12");
-    expect(
-      (statusResult.runs as Record<string, any>[]).some(
-        (run) => run.kind === "execute" && run.status === "succeeded",
-      ),
-    ).toBe(true);
 
     // A second run of the same window assigns nothing new.
     const again = await runCli(prepareArgv(world), runOptions);

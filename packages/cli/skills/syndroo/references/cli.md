@@ -175,7 +175,7 @@ syndroo status [options]
 | `--connections` | List stored connections (combines with `--provider`). |
 | `--operation <operationId>` | Read one operation. |
 | `--operations` | Page through operation summaries. |
-| `--fetch` | Fetch ledger summary and recent fetch runs (CLI-local store, not a Core request). |
+| `--fetch` | Fetch ledger summary (CLI-local store, not a Core request). |
 | `--limit <count>` | Page size, 1 to 100. |
 | `--cursor <cursor>` | Opaque cursor. |
 

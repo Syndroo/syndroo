@@ -58,7 +58,8 @@ const JST_DATE = new Intl.DateTimeFormat("en-US", {
 });
 
 /** The Asia/Tokyo calendar date (`YYYY-MM-DD`) of an ISO instant. */
-function jstDate(iso: string): string {
+/** The Asia/Tokyo calendar date (YYYY-MM-DD) of an ISO instant. */
+export function jstDate(iso: string): string {
     const parts: Record<string, string> = {};
     for (const part of JST_DATE.formatToParts(new Date(iso))) parts[part.type] = part.value;
     return `${parts["year"]}-${parts["month"]}-${parts["day"]}`;

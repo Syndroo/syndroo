@@ -1,7 +1,5 @@
 import type { NumberAssignment } from "@syndroo/core";
 
-import type { FetchRunRecord } from "../runtime/fetch/store.js";
-
 /**
  * Result shapes of the `fetch` command family and the `status --fetch`
  * view. These are the `--json` envelope payloads; the human renderers in
@@ -50,5 +48,4 @@ export type FetchStatusResult = {
     readonly lastPostId: string | null;
     readonly lastPostDate: string | null;
   };
-  readonly runs: readonly FetchRunRecord[];
 };

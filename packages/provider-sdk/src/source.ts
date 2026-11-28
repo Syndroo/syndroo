@@ -26,7 +26,6 @@ import type {
   IsoTime,
   JsonObject,
   ProviderEgress,
-  ProviderEvidence,
   ProviderId,
   Schema,
   VerifiedIdentity,
@@ -94,7 +93,7 @@ export type SourceFetchInput = {
    * `connect` binds an instance once, while a caller may need to point a
    * single fetch elsewhere without reconnecting. A plugin that defines
    * keys here documents them itself and fails closed on values it cannot
-   * honor; absent keys fall back to whatever `connect` bound.
+   * honor, and on their absence when it requires them.
    * Like every plugin-boundary value it is untrusted at runtime and must be
    * validated structurally by the plugin, never assumed from the type.
    */
@@ -146,8 +145,6 @@ export type SourcePost = {
 export type SourceFetchResult = {
   /** Posts in ascending `createdAt` order. */
   posts: readonly SourcePost[];
-  /** Non-fatal observations about the source data, safe to surface. */
-  evidence?: readonly ProviderEvidence[];
 };
 
 /**

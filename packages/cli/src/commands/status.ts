@@ -94,8 +94,8 @@ async function runFetchStatus(
       lastPostId: lastImport?.postId ?? null,
       lastPostDate: lastImport?.date ?? null,
     },
-    runs: summary?.runs ?? [],
   };
+
 
   ctx.report("status", result, renderFetchStatus(result));
 

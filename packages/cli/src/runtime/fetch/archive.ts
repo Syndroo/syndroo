@@ -6,9 +6,10 @@ import path from "node:path";
  *
  * Providers never reach for the filesystem (the repository's design rule),
  * so the CLI fetch runtime reads the archive directory itself and hands
- * the Source plugin the archive's text parts through the contract's
- * connect options and `sourceConfig` channels: the `account.js` body, the
- * body of every `tweets*.js` part, and the `tweets_media/` entry listing.
+ * the Source plugin what it needs through the contract's two call inputs:
+ * the `account.js` body alone to `connect` (it proves the identity), and
+ * the full text parts to `fetch` through `sourceConfig` — the body of
+ * every `tweets*.js` part and the `tweets_media/` entry listing.
  * Media bytes never pass through the plugin — the listing only lets parsed
  * posts name their archive files, whose bytes this runtime resolves from
  * the same directory at execute time.

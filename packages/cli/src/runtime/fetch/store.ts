@@ -31,7 +31,6 @@ import { acquireWriteLock, releaseWriteLock, withProcessQueue } from "../filesys
  * - `drafts/<planId>/…` — the draft workspace the agent edits between
  *   prepare and execute (zh files frozen by hash, en files and video
  *   posters filled in by the agent);
- * - `runs.json` — the bounded run history `status --fetch` reports;
  * - `scratch/<digest>/` — extracted archives, keyed by the zip's SHA-256.
  *
  * Draft files are the one exception to owned-file reads: the agent edits
@@ -41,9 +40,7 @@ import { acquireWriteLock, releaseWriteLock, withProcessQueue } from "../filesys
 
 export const FETCH_PLAN_FORMAT = "syndroo-fetch-plan-v1";
 export const FETCH_LEDGER_FORMAT = "syndroo-fetch-ledger-v1";
-export const FETCH_RUNS_FORMAT = "syndroo-fetch-runs-v1";
 
-const MAX_RUNS = 50;
 const MAX_PLANS_SCANNED = 256;
 const MAX_DRAFT_BYTES = 4_194_304;
 
@@ -75,10 +72,6 @@ export type FetchPlanRecord = {
   readonly assignments: readonly NumberAssignment[];
   readonly files: readonly FetchPlanFile[];
   readonly media: readonly PlannedMedia[];
-  /** Head post ids whose English draft still held the placeholder at prepare. */
-  readonly pendingTranslations: readonly string[];
-  /** Repo-relative poster targets the agent must supply into the drafts. */
-  readonly pendingPosters: readonly string[];
   /** Repo-relative media targets whose archive bytes were absent at prepare. */
   readonly missingMedia: readonly string[];
   /** Digest of the ledger entries at prepare; execute refuses drift. */
@@ -100,16 +93,6 @@ export type FetchLedgerFile = {
     readonly date: string;
     readonly at: string;
   };
-};
-
-export type FetchRunRecord = {
-  readonly at: string;
-  readonly kind: "prepare" | "execute";
-  /** `confirmation_required`, `dry_run`, `succeeded`, `unknown`, `failed`. */
-  readonly status: string;
-  readonly planId?: string;
-  readonly posts?: number;
-  readonly files?: number;
 };
 
 export function sha256Hex(bytes: Uint8Array | string): string {
@@ -243,6 +226,22 @@ export async function readPlans(root: string): Promise<FetchPlanRecord[]> {
   return plans;
 }
 
+/**
+ * Writes one file below `base`, creating each directory level on the way.
+ * The one owned-write walk of the fetch family: plan drafts and scratch
+ * extractions both land through here.
+ */
+export async function writeFileUnder(base: string, relativePath: string, bytes: Buffer): Promise<void> {
+  await ensureOwnedDirectory(base);
+  const segments = relativePath.split("/").filter((segment) => segment.length > 0 && segment !== ".");
+  let directory = base;
+  for (const segment of segments.slice(0, -1)) {
+    directory = path.join(directory, segment);
+    await ensureOwnedDirectory(directory);
+  }
+  await replaceOwnedFile(directory, segments[segments.length - 1] as string, bytes);
+}
+
 /** Writes one draft file, creating its directories under the plan's drafts. */
 export async function writeDraftFile(
   root: string,
@@ -250,15 +249,7 @@ export async function writeDraftFile(
   relativePath: string,
   bytes: Buffer,
 ): Promise<void> {
-  const base = planDraftsDirectory(root, planId);
-  await ensureOwnedDirectory(base);
-  const segments = relativePath.split("/");
-  let directory = base;
-  for (const segment of segments.slice(0, -1)) {
-    directory = path.join(directory, segment);
-    await ensureOwnedDirectory(directory);
-  }
-  await replaceOwnedFile(directory, segments[segments.length - 1] as string, bytes);
+  await writeFileUnder(planDraftsDirectory(root, planId), relativePath, bytes);
 }
 
 /**
@@ -279,26 +270,6 @@ export async function readDraftFile(
   } catch {
     return null;
   }
-}
-
-export async function readRuns(root: string): Promise<readonly FetchRunRecord[]> {
-  const parsed = await readJsonFile<{ format: string; runs: FetchRunRecord[] }>(
-    path.join(fetchDirectory(root), "runs.json"),
-  );
-  if (parsed === null) return [];
-  if (parsed.format !== FETCH_RUNS_FORMAT || !Array.isArray(parsed.runs)) {
-    throw failure("STATE_RECOVERY_REQUIRED");
-  }
-  return parsed.runs;
-}
-
-export async function appendRun(root: string, run: FetchRunRecord): Promise<void> {
-  const runs = [run, ...(await readRuns(root))].slice(0, MAX_RUNS);
-  await replaceOwnedFile(
-    fetchDirectory(root),
-    "runs.json",
-    Buffer.from(`${JSON.stringify({ format: FETCH_RUNS_FORMAT, runs }, null, 2)}\n`, "utf8"),
-  );
 }
 
 /**
@@ -354,7 +325,6 @@ export async function evictScratch(root: string, keep: ReadonlySet<string>): Pro
  */
 export async function readFetchSummary(stateRoot: string): Promise<{
   ledger: FetchLedgerFile;
-  runs: readonly FetchRunRecord[];
 } | null> {
   try {
     const stat = await fs.stat(stateRoot);
@@ -364,6 +334,5 @@ export async function readFetchSummary(stateRoot: string): Promise<{
   }
   const root = await requireStateRoot(stateRoot);
   const ledger = await readLedgerFile(root);
-  const runs = await readRuns(root);
-  return { ledger, runs };
+  return { ledger };
 }

@@ -97,11 +97,9 @@ const tweets = parents.map((parent, index) => {
 
 const fixture = {
   accountJs:
-    "window.YTD.account.part0 = [\n  {\n    \"account\" : {\n" +
-    "      \"username\" : \"daiyanze\",\n      \"accountId\" : \"0000000000\",\n" +
-    "      \"createdVia\" : \"web\"\n    }\n  }\n]\n",
-  tweetsJs: `window.YTD.tweets.part0 = ${JSON.stringify(tweets, null, 2)}\n`,
-  mediaFiles: [],
+    'window.YTD.account.part0 = [{"account":{"username":"daiyanze","accountId":"0000000000","createdVia":"web"}}]\n',
+  tweetsJs: `window.YTD.tweets.part0 = ${JSON.stringify(tweets)}\n`,
+  mediaFiles: [] as string[],
   expectations: parents.map((parent) => ({
     id: parent.id,
     text: parent.text,
@@ -111,6 +109,23 @@ const fixture = {
   })),
 };
 
+// Compact layout: one expectation per line, the bulky string fields on
+// their own lines. Tests only ever JSON.parse this file (and parse the
+// embedded archive payloads, whose whitespace is equally free).
+const lines = [
+  "{",
+  `  "accountJs": ${JSON.stringify(fixture.accountJs)},`,
+  `  "tweetsJs": ${JSON.stringify(fixture.tweetsJs)},`,
+  `  "mediaFiles": ${JSON.stringify(fixture.mediaFiles)},`,
+  '  "expectations": [',
+  ...fixture.expectations.map(
+    (entry, index) =>
+      `    ${JSON.stringify(entry)}${index < fixture.expectations.length - 1 ? "," : ""}`,
+  ),
+  "  ]",
+  "}",
+];
+
 const outUrl = new URL("./fixtures/parents-archive.json", import.meta.url);
-await writeFile(outUrl, `${JSON.stringify(fixture, null, 2)}\n`);
+await writeFile(outUrl, `${lines.join("\n")}\n`);
 console.log(`wrote ${parents.length} posts to ${outUrl.pathname}`);
