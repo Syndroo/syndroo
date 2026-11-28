@@ -1,47 +1,52 @@
 /**
  * Plugin-level tests: manifest honesty, connect identity, fetch windowing.
- * The archive is written to a fresh temp directory per test; nothing here
- * touches the network.
+ * The host's side of the boundary is simulated by handing the plugin the
+ * archive's text parts directly — the plugin itself performs no I/O, so
+ * nothing here touches the filesystem or the network.
  */
-
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import plugin, { createXArchiveSource, XArchiveError } from "../src/index.js";
+import type { XArchiveParts } from "../src/index.js";
 import { ACCOUNT_ID, ACCOUNT_JS, MEDIA_FILES, TWEETS_PART0, TWEETS_PART1 } from "./fixtures.js";
 
 const NOW = "2026-11-28T00:00:00.000Z";
 const context = { now: NOW, signal: new AbortController().signal };
 const ACCOUNT = { provider: "x", accountId: ACCOUNT_ID, origin: "https://x.com" };
 
-async function writeArchive(): Promise<string> {
-  const root = await mkdtemp(join(tmpdir(), "syndroo-provider-x-"));
-  const data = join(root, "data");
-  await mkdir(join(data, "tweets_media"), { recursive: true });
-  await writeFile(join(data, "account.js"), ACCOUNT_JS);
-  await writeFile(join(data, "tweets.js"), TWEETS_PART0);
-  await writeFile(join(data, "tweets-part1.js"), TWEETS_PART1);
-  for (const name of MEDIA_FILES) await writeFile(join(data, "tweets_media", name), "");
-  return root;
-}
+/** The full synthetic archive (both tweets parts) as host-read parts. */
+const FULL_PARTS: XArchiveParts = {
+  account: ACCOUNT_JS,
+  tweetsParts: [TWEETS_PART0, TWEETS_PART1],
+  mediaFiles: [...MEDIA_FILES],
+};
+
+/** A smaller archive for the same account: part 0 only, 5 posts. */
+const SMALL_PARTS: XArchiveParts = {
+  account: ACCOUNT_JS,
+  tweetsParts: [TWEETS_PART0],
+};
 
 describe("manifest", () => {
-  it("declares zero network egress and the archiveDir connect option", () => {
+  it("declares zero network egress and the archive-parts connect option", () => {
     expect(plugin.manifest.id).toBe("x");
     expect(plugin.manifest.apiVersion).toBe(1);
     expect(plugin.manifest.egress).toEqual({ fixedOrigins: [] });
     expect(plugin.manifest.version).toBe("0.7.2");
+    const schema = plugin.manifest.schemas.connectOptions as {
+      required?: string[];
+      properties?: Record<string, unknown>;
+    };
+    expect(schema.required).toEqual(["archive"]);
+    expect(schema.properties?.["archive"]).toBeDefined();
   });
 });
 
 describe("connect + fetch", () => {
   it("verifies the archive identity and fetches a window of its posts", async () => {
-    const archiveDir = await writeArchive();
     const source = createXArchiveSource();
-    const identity = await source.connect.verify({ archiveDir }, context);
+    const identity = await source.connect.verify({ archive: FULL_PARTS }, context);
     expect(identity.account).toEqual(ACCOUNT);
     expect(identity.presentation).toEqual({
       accountName: "daiyanze",
@@ -62,7 +67,7 @@ describe("connect + fetch", () => {
     expect(morning.posts.map((post) => post.id)).toEqual(["1002", "1003", "1004"]);
   });
 
-  it("refuses fetch before connect supplied an archive", async () => {
+  it("refuses fetch before connect supplied archive parts", async () => {
     const source = createXArchiveSource();
     await expect(
       source.fetch(
@@ -72,31 +77,32 @@ describe("connect + fetch", () => {
     ).rejects.toThrow(XArchiveError);
   });
 
-  it("refuses connect without an archiveDir", async () => {
+  it("refuses connect without archive parts", async () => {
     await expect(createXArchiveSource().connect.verify({}, context)).rejects.toThrow(XArchiveError);
+  });
+
+  it("fails closed on malformed connect archive parts", async () => {
+    const source = createXArchiveSource();
+    await expect(source.connect.verify({ archive: { account: 42, tweetsParts: [TWEETS_PART0] } }, context)).rejects.toThrow(
+      XArchiveError,
+    );
+    await expect(source.connect.verify({ archive: { account: ACCOUNT_JS, tweetsParts: [] } }, context)).rejects.toThrow(
+      XArchiveError,
+    );
+    await expect(
+      source.connect.verify({ archive: { account: ACCOUNT_JS, tweetsParts: [TWEETS_PART0], mediaFiles: "nope" } }, context),
+    ).rejects.toThrow(XArchiveError);
   });
 });
 
-describe("fetch sourceConfig.archiveDir", () => {
-  /** A second, smaller archive (part 0 only: 5 posts) for the same account. */
-  async function writeSmallArchive(): Promise<string> {
-    const root = await mkdtemp(join(tmpdir(), "syndroo-provider-x-small-"));
-    const data = join(root, "data");
-    await mkdir(data, { recursive: true });
-    await writeFile(join(data, "account.js"), ACCOUNT_JS);
-    await writeFile(join(data, "tweets.js"), TWEETS_PART0);
-    return root;
-  }
-
+describe("fetch sourceConfig.archive", () => {
   const WINDOW = { since: "2025-11-11T00:00:00.000Z", until: "2025-11-13T00:00:00.000Z", account: ACCOUNT };
 
   it("reads the archive sourceConfig names, without rebinding the instance", async () => {
-    const bound = await writeArchive();
-    const other = await writeSmallArchive();
     const source = createXArchiveSource();
-    await source.connect.verify({ archiveDir: bound }, context);
+    await source.connect.verify({ archive: FULL_PARTS }, context);
 
-    const overridden = await source.fetch({ ...WINDOW, sourceConfig: { archiveDir: other } }, context);
+    const overridden = await source.fetch({ ...WINDOW, sourceConfig: { archive: SMALL_PARTS } }, context);
     expect(overridden.posts).toHaveLength(5);
 
     // The override is per-fetch: the connect-bound archive still answers.
@@ -105,17 +111,24 @@ describe("fetch sourceConfig.archiveDir", () => {
   });
 
   it("fetches from sourceConfig alone, with no preceding connect", async () => {
-    const other = await writeSmallArchive();
     const source = createXArchiveSource();
-    const result = await source.fetch({ ...WINDOW, sourceConfig: { archiveDir: other } }, context);
+    const result = await source.fetch({ ...WINDOW, sourceConfig: { archive: SMALL_PARTS } }, context);
     expect(result.posts).toHaveLength(5);
   });
 
-  it("fails closed on a malformed sourceConfig.archiveDir instead of using the bound archive", async () => {
-    const bound = await writeArchive();
+  it("fails closed on a malformed sourceConfig.archive instead of using the bound archive", async () => {
     const source = createXArchiveSource();
-    await source.connect.verify({ archiveDir: bound }, context);
-    await expect(source.fetch({ ...WINDOW, sourceConfig: { archiveDir: "" } }, context)).rejects.toThrow(XArchiveError);
-    await expect(source.fetch({ ...WINDOW, sourceConfig: { archiveDir: 42 } }, context)).rejects.toThrow(XArchiveError);
+    await source.connect.verify({ archive: FULL_PARTS }, context);
+    await expect(source.fetch({ ...WINDOW, sourceConfig: { archive: { account: "", tweetsParts: [] } } }, context)).rejects.toThrow(
+      XArchiveError,
+    );
+    await expect(source.fetch({ ...WINDOW, sourceConfig: { archive: "not-parts" } }, context)).rejects.toThrow(XArchiveError);
+  });
+
+  it("ignores a sourceConfig without an archive key and uses the bound archive", async () => {
+    const source = createXArchiveSource();
+    await source.connect.verify({ archive: FULL_PARTS }, context);
+    const result = await source.fetch({ ...WINDOW, sourceConfig: { unrelated: true } }, context);
+    expect(result.posts).toHaveLength(9);
   });
 });

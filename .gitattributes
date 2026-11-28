@@ -1,0 +1,4 @@
+# The collect golden fixtures are byte-exact copies of the files the
+# 2026-11 import published; their bytes are test data, not source, so
+# whitespace checks do not apply to them.
+packages/core/test/fixtures/collect/expected/** -whitespace

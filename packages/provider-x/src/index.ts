@@ -13,24 +13,29 @@
  * - The transport is the user-downloaded data archive only. There is no web
  *   scraping (X's terms prohibit it) and no API access (paid); the manifest
  *   therefore declares zero network egress and the module never opens a
- *   socket. The only I/O is reading the archive directory the user points at.
+ *   socket.
+ * - The plugin performs **no I/O at all** — no filesystem, no network, no
+ *   clock beyond the context it is handed. The host (the CLI fetch runtime)
+ *   reads the archive directory and hands the plugin the archive's text
+ *   parts: the `account.js` body, every `tweets*.js` body, and the
+ *   `tweets_media/` file listing. Media bytes never pass through the
+ *   plugin; the listing exists only so parsed posts can name their
+ *   `archiveFile`, whose bytes the host resolves itself.
  * - Identity needs no credential: the archive's own `account.js` is the
  *   proof, and `connect` returns it as the verified identity.
- * - Archive location plumbing: the directory is bound when the plugin
- *   instance is created (`createXArchiveSource`) or by the `connect` call
- *   that precedes `fetch` on the same instance. A single `fetch` may
- *   override it through the contract's `sourceConfig.archiveDir`, which
- *   names the archive that one fetch reads without rebinding the instance;
- *   when `sourceConfig` carries no `archiveDir`, the bound directory is
- *   used. A present but malformed `archiveDir` fails closed rather than
- *   silently reading a different archive than the caller named.
+ * - Archive plumbing: the parts are bound when the plugin instance is
+ *   created (`createXArchiveSource`) or by the `connect` call that precedes
+ *   `fetch` on the same instance. A single `fetch` may override them
+ *   through the contract's `sourceConfig.archive`, which names the archive
+ *   that one fetch reads without rebinding the instance; when
+ *   `sourceConfig` carries no `archive`, the bound parts are used. Parts
+ *   are validated structurally at the boundary and a present but malformed
+ *   value fails closed rather than silently reading a different archive
+ *   than the caller named.
  *
- * The module is inert on import: no filesystem, network or clock is touched
- * until `connect` or `fetch` runs.
+ * The module is inert on import: nothing is read or parsed until `connect`
+ * or `fetch` runs.
  */
-
-import { readdir, readFile } from "node:fs/promises";
-import { join } from "node:path";
 
 import type {
   JsonObject,
@@ -56,82 +61,113 @@ export const X_SOURCE_ID = "x";
 /** Public application origin a verified account is keyed to. */
 export const X_ORIGIN = "https://x.com";
 
+/**
+ * The archive's text parts, as the host reads them from the archive
+ * directory: the `account.js` body, the body of every `tweets*.js` part,
+ * and the entry names under `tweets_media/` (possibly empty).
+ */
+export type XArchiveParts = {
+  account: string;
+  tweetsParts: string[];
+  mediaFiles?: string[];
+};
+
 export const X_SOURCE_MANIFEST: SourceManifest = {
   id: X_SOURCE_ID,
   name: "X (official data archive)",
   version: X_SOURCE_VERSION,
   apiVersion: 1,
-  // The archive transport reads local files only; it declares no egress.
+  // The archive transport is handed local file contents by the host and
+  // touches no network itself; it declares no egress.
   egress: { fixedOrigins: [] },
   schemas: {
     connectOptions: {
       type: "object",
       additionalProperties: false,
-      required: ["archiveDir"],
+      required: ["archive"],
       properties: {
-        archiveDir: { type: "string", minLength: 1 },
+        archive: {
+          type: "object",
+          additionalProperties: false,
+          required: ["account", "tweetsParts"],
+          properties: {
+            account: { type: "string", minLength: 1 },
+            tweetsParts: { type: "array", minItems: 1, items: { type: "string" } },
+            mediaFiles: { type: "array", items: { type: "string" } },
+          },
+        },
       },
     },
   },
 };
 
-const TWEETS_FILE_PATTERN = /^tweets(?:-part\d+)?\.js$/;
-
-async function readOptionalDir(path: string): Promise<string[]> {
-  try {
-    return await readdir(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return [];
-    throw error;
-  }
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-/** Reads one archive directory into the parser's text inputs. */
-async function loadArchive(archiveDir: string) {
-  const dataDir = join(archiveDir, "data");
-  const account = await readFile(join(dataDir, "account.js"), "utf8");
-  const entries = (await readOptionalDir(dataDir)).filter((name) => TWEETS_FILE_PATTERN.test(name)).sort();
-  if (entries.length === 0) throw new XArchiveError("archive: no tweets.js under data/");
-  const tweetsParts = await Promise.all(entries.map((name) => readFile(join(dataDir, name), "utf8")));
-  const mediaFiles = await readOptionalDir(join(dataDir, "tweets_media"));
-  return parseArchive({ account, tweetsParts, mediaFiles });
+/**
+ * Validates one archive-parts value at the plugin boundary. The shape is
+ * the plugin's own vocabulary (connect options and `sourceConfig` alike):
+ * anything present but malformed is a caller error, never a fallback.
+ */
+function archivePartsFrom(value: unknown, role: string): XArchiveParts {
+  if (!isRecord(value)) {
+    throw new XArchiveError(`${role}: archive parts must be an object`);
+  }
+  const account = value["account"];
+  if (typeof account !== "string" || account.length === 0) {
+    throw new XArchiveError(`${role}: archive.account must be a non-empty string`);
+  }
+  const tweetsParts = value["tweetsParts"];
+  if (
+    !Array.isArray(tweetsParts) ||
+    tweetsParts.length === 0 ||
+    tweetsParts.some((part) => typeof part !== "string")
+  ) {
+    throw new XArchiveError(`${role}: archive.tweetsParts must be a non-empty array of strings`);
+  }
+  const mediaFiles = value["mediaFiles"];
+  if (mediaFiles !== undefined && (!Array.isArray(mediaFiles) || mediaFiles.some((name) => typeof name !== "string"))) {
+    throw new XArchiveError(`${role}: archive.mediaFiles must be an array of strings when present`);
+  }
+  return {
+    account,
+    tweetsParts: tweetsParts as string[],
+    ...(mediaFiles === undefined ? {} : { mediaFiles: mediaFiles as string[] }),
+  };
 }
 
-function archiveDirFrom(options: JsonObject): string {
-  const value = options["archiveDir"];
-  if (typeof value !== "string" || value.length === 0) {
-    throw new XArchiveError("connect options must carry a non-empty archiveDir");
+/** The archive parts a connect call carries; the key itself is required. */
+function connectPartsFrom(options: JsonObject): XArchiveParts {
+  if (!("archive" in options)) {
+    throw new XArchiveError("connect options must carry the archive parts under `archive`");
   }
-  return value;
+  return archivePartsFrom(options["archive"], "connect options");
 }
 
 /**
  * The per-fetch archive override from `sourceConfig`, if any. Absent config
- * or an absent key means "no override"; a present key with a non-string or
- * empty value is a caller error, not a fallback.
+ * or an absent key means "no override"; a present key with a malformed
+ * value is a caller error, not a fallback.
  */
-function archiveDirOverride(sourceConfig: JsonObject | undefined): string | undefined {
-  if (!sourceConfig) return undefined;
-  const value = sourceConfig["archiveDir"];
-  if (value === undefined) return undefined;
-  if (typeof value !== "string" || value.length === 0) {
-    throw new XArchiveError("sourceConfig.archiveDir must be a non-empty string when present");
-  }
-  return value;
+function fetchPartsOverride(sourceConfig: JsonObject | undefined): XArchiveParts | undefined {
+  if (!sourceConfig || !("archive" in sourceConfig)) return undefined;
+  return archivePartsFrom(sourceConfig["archive"], "sourceConfig");
 }
 
 /**
- * Creates a Source plugin bound to one archive directory. With no argument,
- * the directory comes from the `connect` options of the same instance.
+ * Creates a Source plugin, optionally bound to one archive's parts. With
+ * no argument, the parts come from the `connect` options of the same
+ * instance.
  */
-export function createXArchiveSource(boundArchiveDir?: string): SourcePlugin {
-  let archiveDir = boundArchiveDir;
+export function createXArchiveSource(boundParts?: XArchiveParts): SourcePlugin {
+  let bound = boundParts === undefined ? undefined : archivePartsFrom(boundParts, "createXArchiveSource");
   return {
     manifest: X_SOURCE_MANIFEST,
     connect: {
       async verify(options: JsonObject, context: SourceContext): Promise<VerifiedIdentity> {
-        archiveDir = archiveDirFrom(options);
-        const { account } = await loadArchive(archiveDir);
+        bound = connectPartsFrom(options);
+        const { account } = parseArchive(bound);
         return {
           account: { provider: X_SOURCE_ID, accountId: account.accountId, origin: X_ORIGIN },
           evidence: [
@@ -150,11 +186,11 @@ export function createXArchiveSource(boundArchiveDir?: string): SourcePlugin {
       },
     },
     async fetch(input: SourceFetchInput, _context: SourceContext): Promise<SourceFetchResult> {
-      const dir = archiveDirOverride(input.sourceConfig) ?? archiveDir;
-      if (!dir) {
-        throw new XArchiveError("fetch called before connect supplied an archiveDir and sourceConfig carried none");
+      const parts = fetchPartsOverride(input.sourceConfig) ?? bound;
+      if (!parts) {
+        throw new XArchiveError("fetch called before connect supplied archive parts and sourceConfig carried none");
       }
-      const { posts } = await loadArchive(dir);
+      const { posts } = parseArchive(parts);
       const sinceMs = Date.parse(input.since);
       const untilMs = Date.parse(input.until);
       return {

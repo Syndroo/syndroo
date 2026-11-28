@@ -210,21 +210,22 @@ printf '%s' '{"approvalToken":"…"}' | syndroo fetch --execute  # execute
 
 | Option | Effect |
 | --- | --- |
-| `--archive <path>` | The X data archive: a `.zip` file or an extracted directory. A zip is extracted once into the state root's scratch area. |
+| `--archive <path>` | The X data archive: a `.zip` file or an extracted directory. A zip is extracted once into the state root's scratch area; a dry run extracts to a temporary directory instead. |
 | `--target <dir>` | The grantdai-data repository (must hold `tweets/zh` and `tweets/en`). |
 | `--since <date>` | First JST date (`YYYY-MM-DD`); default is the beginning of time. |
 | `--until <date>` | Last JST date, inclusive; default is today (JST). |
 | `--editorial <file>` | Agent-supplied JSON keyed by head post id: `slug`, `titleZh`, `titleEn`, `tags`, `enText`, optional `threadEn`, optional approved `zhText` correction. Missing translations become a placeholder in the English draft. |
 | `--execute` | Execute a prepared plan; the approval token arrives only inside the stdin JSON document, never from argv or a file. |
 | `--request-id <id>` | Stable request identity for this logical call. |
-| `--dry-run` | Prepare only; nothing is written except archive scratch, and no plan or token is kept. |
+| `--dry-run` | Prepare only; writes no state, and no plan or token is kept. |
 | `--yes` | Execute the plan this process just prepared; bypasses no check. |
 
 Prepare freezes the plan (numbering, files, media) and a draft workspace
 under the state root. Between the phases only the English drafts and the
 video posters inside the drafts may change: execute re-verifies the Chinese
 draft hashes, refuses a remaining translation placeholder
-(`FETCH_TRANSLATION_PENDING`), a missing poster (`FETCH_POSTER_MISSING`) or
+(`FETCH_TRANSLATION_PENDING`), re-runs the plan's content checks over the
+final drafts (`FETCH_VALIDATION_FAILED`), refuses a missing poster (`FETCH_POSTER_MISSING`) or
 media file (`FETCH_MEDIA_MISSING`), and refuses to renumber when the ledger
 or repository moved (`FETCH_PLAN_STALE`). A write-phase failure returns
 `result.status: "unknown"` (exit `4`); replaying an executed plan's token

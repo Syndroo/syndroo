@@ -85,6 +85,71 @@ describe("parseArchive", () => {
     ]);
   });
 
+  it("picks the highest mp4 variant when bitrates are numbers, not strings", () => {
+    // The API shape carries numeric bitrates, and the highest is not first:
+    // a string-only read scores every variant 0 and keeps the first.
+    const part = `window.YTD.tweets.part0 = ${JSON.stringify([
+      {
+        tweet: {
+          id_str: "2001",
+          created_at: "Wed Nov 12 08:00:00 +0000 2025",
+          full_text: "Numeric bitrates.",
+          entities: { hashtags: [], symbols: [], user_mentions: [], urls: [] },
+          extended_entities: {
+            media: [
+              {
+                id_str: "6001",
+                type: "video",
+                media_url_https: "https://pbs.twimg.com/media/CCC.jpg",
+                url: "https://t.co/vid002",
+                video_info: {
+                  variants: [
+                    { content_type: "video/mp4", bitrate: 832000, url: "https://video.twimg.com/CCC-mid.mp4" },
+                    { content_type: "video/mp4", bitrate: 2176000, url: "https://video.twimg.com/CCC-high.mp4" },
+                    { content_type: "video/mp4", bitrate: 256000, url: "https://video.twimg.com/CCC-low.mp4" },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      },
+    ])}`;
+    const numeric = parseArchive({ account: ACCOUNT_JS, tweetsParts: [part], mediaFiles: [] });
+    expect(numeric.posts[0]?.media[0]?.remoteUrl).toBe("https://video.twimg.com/CCC-high.mp4");
+  });
+
+  it("does not treat a mere status link as a quote when is_quote_status is explicitly false", () => {
+    const part = `window.YTD.tweets.part0 = ${JSON.stringify([
+      {
+        tweet: {
+          id_str: "2002",
+          created_at: "Wed Nov 12 09:00:00 +0000 2025",
+          full_text: "Worth reading: https://t.co/xyz789",
+          is_quote_status: false,
+          entities: {
+            hashtags: [],
+            symbols: [],
+            user_mentions: [],
+            urls: [
+              {
+                url: "https://t.co/xyz789",
+                expanded_url: "https://x.com/otheruser/status/999",
+                display_url: "x.com/otheruser/status/999",
+              },
+            ],
+          },
+        },
+      },
+    ])}`;
+    const linked = parseArchive({ account: ACCOUNT_JS, tweetsParts: [part], mediaFiles: [] });
+    const post = linked.posts[0];
+    expect(post?.isQuoteStatus).toBe(false);
+    expect(post?.quotedStatusId).toBeUndefined();
+    expect(post?.quotedUrl).toBeUndefined();
+    expect(post?.fullText).toBe("Worth reading: https://t.co/xyz789");
+  });
+
   it("flags a pure retweet by its RT prefix", () => {
     const retweet = byId.get("1009");
     expect(retweet?.isRetweet).toBe(true);

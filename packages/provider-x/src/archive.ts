@@ -180,7 +180,12 @@ function normalizeMedia(
         if (!isRecord(variant)) continue;
         const url = stringField(variant, "url");
         if (!url || stringField(variant, "content_type") !== "video/mp4") continue;
-        const bitrate = typeof variant["bitrate"] === "string" ? Number(variant["bitrate"]) : 0;
+        // The API shape this export mirrors carries `bitrate` as a number;
+        // some exports stringify it. Accept both, or every variant scores 0
+        // and the first — not the highest-bitrate — mp4 would win.
+        const rawBitrate = variant["bitrate"];
+        const bitrate =
+          typeof rawBitrate === "number" ? rawBitrate : typeof rawBitrate === "string" ? Number(rawBitrate) : 0;
         if (!best || bitrate > best.bitrate) best = { bitrate, url };
       }
       if (best) remoteUrl = best.url;
@@ -218,7 +223,10 @@ function normalizeTweet(
 
   // Fallback path: a status URL among the expanded URL entities that is not
   // the post itself marks a quote (older exports omit the quote fields).
-  if (!quotedStatusId) {
+  // The fallback is gated on the quote fields being absent: when the export
+  // explicitly records `is_quote_status: false`, a post that merely links
+  // another post is not a quote, however its URLs look.
+  if (!quotedStatusId && raw["is_quote_status"] !== false) {
     for (const entity of urls) {
       if (!entity.expandedUrl) continue;
       const match = STATUS_URL_PATTERN.exec(entity.expandedUrl);

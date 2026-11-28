@@ -65,8 +65,8 @@ describe("source subpath", () => {
     };
     const context = { now: "2026-11-28T00:00:00.000Z", signal: new AbortController().signal };
     const base = { since: "2026-11-01T00:00:00.000Z", until: "2026-11-02T00:00:00.000Z", account };
-    await plugin.fetch({ ...base, sourceConfig: { archiveDir: "/archives/one" } }, context);
+    await plugin.fetch({ ...base, sourceConfig: { archive: { account: "…", tweetsParts: ["…"] } } }, context);
     await plugin.fetch(base, context);
-    expect(seen).toEqual([{ archiveDir: "/archives/one" }, undefined]);
+    expect(seen).toEqual([{ archive: { account: "…", tweetsParts: ["…"] } }, undefined]);
   });
 });

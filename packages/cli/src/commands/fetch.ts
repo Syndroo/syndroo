@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { constants as FS, promises as fs, statSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 import {
@@ -30,14 +31,17 @@ import {
   REQUEST_ID_PATTERN,
 } from "../request-journal/journal.js";
 import { ensureOwnedDirectory, replaceOwnedFile } from "../runtime/filesystem/atomic.js";
+import { readArchiveParts } from "../runtime/fetch/archive.js";
 import {
   ensureFetchLayout,
   ensureScratch,
+  evictScratch,
   findPlanByToken,
   ledgerDigest,
   planDraftsDirectory,
   readDraftFile,
   readLedgerFile,
+  readPlans,
   sha256Hex,
   withFetchLock,
   writeDraftFile,
@@ -46,7 +50,7 @@ import {
   appendRun,
 } from "../runtime/fetch/store.js";
 import type { FetchPlanRecord } from "../runtime/fetch/store.js";
-import { listZipEntries, ZipError } from "../runtime/fetch/zip.js";
+import { listZipEntries, MAX_ARCHIVE_FILE_BYTES, ZipError } from "../runtime/fetch/zip.js";
 import { isRecord, readJsonSource, usageError, type CommandContext } from "./context.js";
 import type {
   FetchExecuteResult,
@@ -171,13 +175,15 @@ function pathExistsSync(target: string): boolean {
  * `syndroo fetch` — collect one account's posts from its official X data
  * archive into a grantdai-data repository, in two phases like `publish`.
  *
- * Prepare reads the archive (a zip is extracted into the state root's
- * scratch area; a directory is used in place), assembles and converts with
- * the Core collect domain, and freezes a plan plus a draft workspace under
- * the state root: Chinese drafts are final, English drafts carry the
- * editorial translations (or the placeholder where the editorial input has
- * none yet), and video posters are the agent's to supply. Nothing touches
- * the target repository until execute.
+ * Prepare reads the archive (a zip is extracted once — into the state
+ * root's scratch area, or, for a dry run, into a temporary directory that
+ * is removed when the run ends, so a dry run writes no state; a directory
+ * is used in place), assembles and converts with the Core collect domain,
+ * and freezes a plan plus a draft workspace under the state root: Chinese
+ * drafts are final, English drafts carry the editorial translations (or
+ * the placeholder where the editorial input has none yet), and video
+ * posters are the agent's to supply. Nothing touches the target repository
+ * until execute.
  *
  * Execute is reached either with `--yes` in the preparing process or later
  * with `--execute`, where the approval token arrives only inside a JSON
@@ -348,15 +354,44 @@ async function writeScratchFile(directory: string, name: string, bytes: Buffer):
   await replaceOwnedFile(current, segments[segments.length - 1] as string, bytes);
 }
 
+type ResolvedArchive = {
+  readonly dir: string;
+  /** Removes a temporary extraction (dry runs only); absent otherwise. */
+  readonly cleanup?: () => Promise<void>;
+};
+
+/** Extracts every file entry of a zip into `directory`. */
+async function extractZipInto(bytes: Buffer, directory: string): Promise<void> {
+  let entries;
+  try {
+    entries = listZipEntries(bytes);
+  } catch (error) {
+    if (error instanceof ZipError) throw fetchError("FETCH_ARCHIVE_INVALID");
+    throw error;
+  }
+  for (const entry of entries) {
+    if (entry.isDirectory) continue;
+    try {
+      await writeScratchFile(directory, entry.name, entry.read());
+    } catch (error) {
+      if (error instanceof ZipError) throw fetchError("FETCH_ARCHIVE_INVALID");
+      throw error;
+    }
+  }
+}
+
 /**
- * Resolves `--archive` to the directory provider-x reads. A directory is
- * used in place; a zip is extracted once into the state root's scratch
- * area, keyed by the zip's SHA-256, and reused by later runs.
+ * Resolves `--archive` to the directory the fetch reads. A directory is
+ * used in place. A zip is extracted once into the state root's scratch
+ * area, keyed by the zip's SHA-256, and reused by later runs — except for
+ * a dry run, which must write no state: it extracts into a fresh temporary
+ * directory outside the state root and hands back its cleanup.
  */
 async function resolveArchiveDir(
   ctx: CommandContext,
   archive: string,
-): Promise<string> {
+  mode: "state" | "temp",
+): Promise<ResolvedArchive> {
   const absolute = path.resolve(ctx.io.cwd, archive);
   let stat;
   try {
@@ -365,37 +400,43 @@ async function resolveArchiveDir(
     throw usageError("INPUT_UNREADABLE");
   }
   if (stat.isDirectory()) {
-    return absolute;
+    return { dir: absolute };
   }
   if (!stat.isFile()) {
     throw usageError("INPUT_UNREADABLE");
   }
+  if (stat.size > MAX_ARCHIVE_FILE_BYTES) {
+    throw fetchError("FETCH_ARCHIVE_INVALID");
+  }
 
   const bytes = await fs.readFile(absolute);
+
+  if (mode === "temp") {
+    const directory = await fs.mkdtemp(path.join(tmpdir(), "syndroo-fetch-archive-"));
+    try {
+      await extractZipInto(bytes, directory);
+    } catch (error) {
+      await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+      throw error;
+    }
+    return {
+      dir: directory,
+      cleanup: async () => {
+        await fs.rm(directory, { recursive: true, force: true }).catch(() => undefined);
+      },
+    };
+  }
+
   const digest = sha256Hex(bytes).slice(0, 32);
   const now = new Date().toISOString();
 
-  return await withFetchLock(ctx.runtime().stateRoot, now, async (root) => {
+  const dir = await withFetchLock(ctx.runtime().stateRoot, now, async (root) => {
     await ensureFetchLayout(root);
     return await ensureScratch(root, digest, async (directory) => {
-      let entries;
-      try {
-        entries = listZipEntries(bytes);
-      } catch (error) {
-        if (error instanceof ZipError) throw fetchError("FETCH_ARCHIVE_INVALID");
-        throw error;
-      }
-      for (const entry of entries) {
-        if (entry.isDirectory) continue;
-        try {
-          await writeScratchFile(directory, entry.name, entry.read());
-        } catch (error) {
-          if (error instanceof ZipError) throw fetchError("FETCH_ARCHIVE_INVALID");
-          throw error;
-        }
-      }
+      await extractZipInto(bytes, directory);
     });
   });
+  return { dir };
 }
 
 async function prepare(ctx: CommandContext, options: FetchOptions): Promise<number> {
@@ -416,16 +457,38 @@ async function prepare(ctx: CommandContext, options: FetchOptions): Promise<numb
     since: `${sinceDate}T00:00:00+09:00`,
     until: `${nextDay(untilDate)}T00:00:00+09:00`,
   };
+  const dates = { sinceDate, untilDate };
 
-  const archiveDir = await resolveArchiveDir(ctx, options.archive as string);
+  const dryRun = options.dryRun === true;
+  const resolved = await resolveArchiveDir(ctx, options.archive as string, dryRun ? "temp" : "state");
+  try {
+    return await prepareWithArchive(ctx, options, targetDir, window, dates, resolved.dir, dryRun);
+  } finally {
+    await resolved.cleanup?.();
+  }
+}
+
+async function prepareWithArchive(
+  ctx: CommandContext,
+  options: FetchOptions,
+  targetDir: string,
+  window: { since: string; until: string },
+  dates: { sinceDate: string; untilDate: string },
+  archiveDir: string,
+  dryRun: boolean,
+): Promise<number> {
+  const { sinceDate, untilDate } = dates;
   const source = createXArchiveSource();
   const sourceContext = { now: new Date().toISOString(), signal: ctx.io.signal };
   let identity: VerifiedIdentity;
   let fetched: SourceFetchResult;
   try {
-    identity = await source.connect.verify({ archiveDir }, sourceContext);
+    // The host reads the archive; the plugin receives its text parts and
+    // performs no I/O of its own (the Source boundary's design rule).
+    const parts = await readArchiveParts(archiveDir);
+    identity = await source.connect.verify({ archive: parts }, sourceContext);
     fetched = await source.fetch(
-      { since: window.since, until: window.until, account: identity.account, sourceConfig: { archiveDir } },
+      { since: window.since, until: window.until, account: identity.account, sourceConfig: { archive: parts } },
       sourceContext,
     );
   } catch {
@@ -443,10 +506,20 @@ async function prepare(ctx: CommandContext, options: FetchOptions): Promise<numb
 
   const stateRoot = ctx.runtime().stateRoot;
   const now = new Date().toISOString();
-  const dryRun = options.dryRun === true;
 
   const outcome = await withFetchLock(stateRoot, now, async (root) => {
     await ensureFetchLayout(root);
+    if (!dryRun) {
+      // Scratch housekeeping: an extraction only survives while a
+      // non-terminal plan can still execute against it (or this prepare
+      // is using it). Executed and unknown plans never read theirs again.
+      const plans = await readPlans(root);
+      const keep = new Set(
+        plans.filter((plan) => plan.status === "prepared").map((plan) => plan.archiveDir),
+      );
+      keep.add(archiveDir);
+      await evictScratch(root, keep);
+    }
     const ledgerFile = await readLedgerFile(root);
     const ledger: Ledger = ledgerFile.entries;
     const repoMaxNumber = await scanRepoMaxNumber(targetDir);
@@ -674,6 +747,28 @@ async function runExecute(ctx: CommandContext, plan: FetchPlanRecord): Promise<F
         throw fetchError("FETCH_TRANSLATION_PENDING");
       }
       draftContents.set(file.path, draft);
+    }
+
+    // The English drafts are edited between the phases by design, so the
+    // frozen hashes cannot vouch for them: re-run the plan's per-file
+    // content checks (frontmatter parse and double-quoted title, tag
+    // vocabulary, and the link/image scans including both importer red
+    // lines) over the final draft contents, before any target byte is
+    // written. An edit that introduces a forbidden construct is a refusal
+    // here, not a write into the repository.
+    const finalPlan: FilePlan = {
+      files: plan.files.map((file) => ({
+        path: file.path,
+        content: (draftContents.get(file.path) as Buffer).toString("utf8"),
+      })),
+      media: plan.media,
+    };
+    const draftIssues = validatePlan(finalPlan, { startNumber: plan.startNumber });
+    if (draftIssues.length > 0) {
+      for (const issue of draftIssues) {
+        ctx.diagnostic(`plan check ${issue.code} in ${issue.path}: ${issue.message}`);
+      }
+      throw fetchError("FETCH_VALIDATION_FAILED");
     }
 
     const posterBytes = new Map<string, Buffer>();

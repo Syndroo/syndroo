@@ -594,7 +594,7 @@ function attachCommands(
     .option("--editorial <file>", "agent-supplied editorial JSON (slugs, titles, tags, translations)")
     .option("--execute", "execute a prepared plan; the approval token arrives as JSON on standard input")
     .option("--request-id <id>", "stable request identity for this logical call")
-    .option("--dry-run", "prepare only; nothing is written except archive scratch")
+    .option("--dry-run", "prepare only; writes no state and keeps no plan")
     .option("--yes", "execute the plan this process just prepared, without bypassing any check")
     .action(async (options: Record<string, unknown>) => {
       const ctx = await ensureContext();

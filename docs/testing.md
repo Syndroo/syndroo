@@ -202,6 +202,9 @@ uses no real credential, and publishes nothing.
 ## What is not verified
 
 - Live-account publishing for any provider.
+- A real X data archive through `provider-x` and the `fetch` family: the
+  Source is fixture-tested against synthetic archives only; no real archive
+  has been run yet, and the first real-archive acceptance is pending.
 - The physical terminal behaviour behind the output seams: real resize, real
   Ctrl-C during a redraw and a genuine `EPIPE` are argued from the scripted
   `rows`, `onResize`, `signal` and `stdout.emit("error")` seams rather than

@@ -473,9 +473,95 @@ describe("fetch command family", () => {
     const plansDir = path.join(world.box.stateRoot, "fetch", "plans");
     const plans = await fs.readdir(plansDir).catch(() => [] as string[]);
     expect(plans).toEqual([]);
+    // A dry run writes no state: the zip was extracted to a temporary
+    // directory outside the state root, so scratch stays empty too.
+    const scratchDir = path.join(world.box.stateRoot, "fetch", "scratch");
+    const scratch = await fs.readdir(scratchDir).catch(() => [] as string[]);
+    expect(scratch).toEqual([]);
+    const draftsDir = path.join(world.box.stateRoot, "fetch", "drafts");
+    const drafts = await fs.readdir(draftsDir).catch(() => [] as string[]);
+    expect(drafts).toEqual([]);
     expect(await targetFiles(world)).toEqual([
       "tweets/en/30.existing-post.md",
       "tweets/zh/30.existing-post.md",
     ]);
+  });
+
+  it("execute refuses an English draft edited into an importer red line", async () => {
+    const world = await makeWorld(false, true);
+    const runOptions = { env: world.box.env, cwd: world.box.root };
+
+    const prepared = await runCli(prepareArgv(world), runOptions);
+    expect(prepared.exit).toBe(0);
+    const plan = parseEnvelope(prepared).result as Record<string, any>;
+    expect(plan.status).toBe("confirmation_required");
+    expect(plan.pendingTranslations).toEqual([]);
+
+    // The agent's edit introduces the linked-image-to-local-file construct
+    // the importer rejects wholesale; the placeholder check cannot see it,
+    // so only the execute-time re-validation stands in its way.
+    const drafts = plan.drafts as string;
+    const enDraft = path.join(drafts, "tweets", "en", "33.photo-post.md");
+    const draftText = await fs.readFile(enDraft, "utf8");
+    await fs.writeFile(
+      enDraft,
+      `${draftText}\n[![alt](../../assets/tweets/33-1.jpg)](../../assets/tweets/33-1.jpg)\n`,
+    );
+
+    const refused = await runCli(["fetch", "--execute", "--json"], {
+      ...runOptions,
+      stdin: JSON.stringify({ approvalToken: plan.approvalToken as string }),
+    });
+    expect(refused.exit).toBe(2);
+    expect(parseEnvelope(refused).error.code).toBe("FETCH_VALIDATION_FAILED");
+    expect(await targetFiles(world)).toEqual([
+      "tweets/en/30.existing-post.md",
+      "tweets/zh/30.existing-post.md",
+    ]);
+  });
+
+  it("a later prepare evicts the scratch of a terminal plan", async () => {
+    const world = await makeWorld(true, true);
+    const runOptions = { env: world.box.env, cwd: world.box.root };
+    const scratchDir = path.join(world.box.stateRoot, "fetch", "scratch");
+    const scratchNames = async (): Promise<string[]> =>
+      (await fs.readdir(scratchDir).catch(() => [] as string[])).sort();
+
+    // Prepare and execute the first archive: its plan turns terminal.
+    const prepared = await runCli(prepareArgv(world), runOptions);
+    expect(prepared.exit).toBe(0);
+    const plan = parseEnvelope(prepared).result as Record<string, any>;
+    const drafts = plan.drafts as string;
+    await fs.writeFile(path.join(drafts, "assets", "tweets", "34-1.jpg"), "POSTERDATA");
+    const executed = await runCli(["fetch", "--execute", "--json"], {
+      ...runOptions,
+      stdin: JSON.stringify({ approvalToken: plan.approvalToken as string }),
+    });
+    expect(executed.exit).toBe(0);
+    const firstScratch = await scratchNames();
+    expect(firstScratch).toHaveLength(1);
+
+    // A second, distinct archive (one extra entry → a different digest):
+    // its prepare evicts the executed plan's extraction and keeps its own.
+    const variant = path.join(world.box.root, "archive-variant.zip");
+    await fs.writeFile(
+      variant,
+      buildZip([
+        { name: "data/account.js", data: Buffer.from(ACCOUNT_JS, "utf8") },
+        { name: "data/tweets.js", data: Buffer.from(tweetsJs(true), "utf8") },
+        { name: "data/tweets_media/1007-5001.jpg", data: Buffer.from("JPEGDATA", "utf8") },
+        { name: "data/tweets_media/1008-5002.mp4", data: Buffer.from("MP4DATA", "utf8") },
+        { name: "data/notes.txt", data: Buffer.from("second archive", "utf8") },
+      ]),
+    );
+    const again = await runCli(
+      prepareArgv({ ...world, archive: variant }),
+      runOptions,
+    );
+    expect(again.exit).toBe(0);
+    expect((parseEnvelope(again).result as Record<string, any>).posts).toBe(0);
+    const secondScratch = await scratchNames();
+    expect(secondScratch).toHaveLength(1);
+    expect(secondScratch).not.toEqual(firstScratch);
   });
 });

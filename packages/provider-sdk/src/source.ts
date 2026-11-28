@@ -88,12 +88,13 @@ export type SourceFetchInput = {
   account: AccountIdentity;
   /**
    * Optional per-fetch configuration for the source plugin, in the plugin's
-   * own vocabulary (for an archive transport, for example, an `archiveDir`
-   * naming the archive this fetch reads). This is the channel `connect`
-   * options cannot be: `connect` binds an instance once, while a caller may
-   * need to point a single fetch elsewhere without reconnecting. A plugin
-   * that defines keys here documents them itself and fails closed on values
-   * it cannot honor; absent keys fall back to whatever `connect` bound.
+   * own vocabulary (for an archive transport, for example, an `archive`
+   * value carrying the archive's text parts, read by the host, that this
+   * fetch parses). This is the channel `connect` options cannot be:
+   * `connect` binds an instance once, while a caller may need to point a
+   * single fetch elsewhere without reconnecting. A plugin that defines
+   * keys here documents them itself and fails closed on values it cannot
+   * honor; absent keys fall back to whatever `connect` bound.
    * Like every plugin-boundary value it is untrusted at runtime and must be
    * validated structurally by the plugin, never assumed from the type.
    */

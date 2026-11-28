@@ -223,6 +223,12 @@ cannot be read as a live confirmation.
 repository as bilingual Markdown. The transport is the **official X data
 archive only**: no scraping (X's terms prohibit it) and no API (it is paid).
 
+**Unverified against a real archive:** `@syndroo/provider-x` is
+fixture-tested; no real X archive has been run through `fetch` yet, and the
+first real-archive acceptance is pending. Until that run happens, treat
+archive-format surprises as possible and check the first real import's
+output file by file.
+
 1. **Get the archive.** The user requests it in X: Settings → Your account →
    Download an archive of your data. X takes hours to a day to prepare it;
    the user downloads the zip and gives you its path. An already-extracted
@@ -237,7 +243,8 @@ archive only**: no scraping (X's terms prohibit it) and no API (it is paid).
    an error at prepare — the draft carries a placeholder instead.
 3. **Dry-run, then prepare.** `syndroo fetch --archive <zip> --target <repo>
    --editorial <file> --since <YYYY-MM-DD> --until <YYYY-MM-DD> --dry-run
-   --json` shows the frozen plan and writes nothing but archive scratch.
+   --json` shows the plan summary and writes no state at all (a zip is
+   extracted to a temporary directory that is removed when the run ends).
    Without `--dry-run`, prepare freezes the plan and writes a draft
    workspace (its path is in the result as `drafts`): Chinese files are
    final, English files hold your editorial text or the placeholder.
@@ -252,8 +259,9 @@ archive only**: no scraping (X's terms prohibit it) and no API (it is paid).
    `--yes` on the prepare call executes in one step, but only succeeds when
    the editorial file was complete and no poster is pending; it bypasses no
    check. Execute refuses (nothing written) when a translation placeholder
-   remains, a poster or media file is missing, or the repository or ledger
-   moved since prepare — prepare again in that case rather than forcing it.
+   remains, a final draft fails the plan's content checks, a poster or media
+   file is missing, or the repository or ledger moved since prepare —
+   prepare again in that case rather than forcing it.
    An `unknown` result means some files may be written: inspect the
    repository, never rerun the plan blindly.
 6. **Verify and publish the repository.** `syndroo status --fetch --json`

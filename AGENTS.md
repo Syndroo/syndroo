@@ -61,7 +61,7 @@ of duplicating egress enforcement. `@syndroo/cloudflare` imports only
 - Keep NodeNext ESM `.js` import suffixes in TypeScript source.
 - Keep JSON, JSONC, SQL, and Markdown in their native formats.
 - Prefer the smallest concrete design that satisfies current requirements.
-- Keep one Core entry point: `createCore()` in `@syndroo/core` owns connect, prepare, execute, retry and status. Adapters may not reimplement or relax a protocol rule.
+- Keep one Core entry point: `createCore()` in `@syndroo/core` owns connect, prepare, execute, retry and status. Adapters may not reimplement or relax a protocol rule. One recorded exception: the `fetch` command family is CLI-local by design and does not go through `createCore()`. Its collect domain (assemble, convert, validate, ledger) lives in `@syndroo/core` as pure functions; the protocol rules around it — plan freeze, the approval token, the import ledger, and draft re-verification before execute — are owned by the CLI fetch runtime (`packages/cli/src/commands/fetch.ts` and `packages/cli/src/runtime/fetch/`), and the fetch bullet under "Local invariants" states them. No other command family may cite this exception as precedent without recording its own.
 - Providers implement the `@syndroo/provider-sdk` contract only; they must not reach for CLI, state, HTTP or filesystem APIs.
 - Keep the runtime adapters concrete: filesystem and SQLite state in `packages/cli` and `packages/server`, D1 in `packages/cloudflare`. Do not add a generic repository layer, ORM, or adapter factory hierarchy.
 - Do not add a dependency-injection container or speculative runtime abstraction.
@@ -108,8 +108,9 @@ never be listed as a publish provider or added to the provider catalog.
   drafts, ledger, runs) under the same write lock. Prepare freezes the plan
   and the Chinese drafts; the English drafts and video posters are finished
   by the agent inside the draft workspace, and execute re-verifies the
-  Chinese draft hashes, the absence of translation placeholders, poster and
-  media presence, and the ledger/repository position before writing. A moved
+  Chinese draft hashes, the absence of translation placeholders, the plan's
+  content checks re-run over the final draft contents, poster and media
+  presence, and the ledger/repository position before writing. A moved
   repository is a refusal, never a silent renumber.
 - Dry-run is read-only: no lock, no credential resolution, no network calls, no
   state writes.
@@ -202,7 +203,7 @@ git commit --signoff              # DCO: the CI check needs a SHA range, see bel
 ```
 
 All twelve packages in the build graph (the eleven v1 packages plus
-`@syndroo/provider-x`) share version `0.7.0` and Node engine
+`@syndroo/provider-x`) share version `0.7.2` and Node engine
 `>=24.19.0`. `@syndroo/core` is private and is inlined into the three built
 artifacts (`@syndroo/cli`, `@syndroo/server`, `@syndroo/cloudflare`); those
 artifacts must not list it in `dependencies`.

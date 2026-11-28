@@ -231,6 +231,18 @@ export async function findPlanByToken(root: string, token: string): Promise<Fetc
   return null;
 }
 
+/** Every plan record on disk, for maintenance passes over the store. */
+export async function readPlans(root: string): Promise<FetchPlanRecord[]> {
+  const plansDir = path.join(fetchDirectory(root), "plans");
+  const names = (await listDirectoryNames(plansDir)).filter((name) => name.endsWith(".json"));
+  const plans: FetchPlanRecord[] = [];
+  for (const name of names) {
+    const plan = await readPlan(root, name.slice(0, -".json".length));
+    if (plan !== null) plans.push(plan);
+  }
+  return plans;
+}
+
 /** Writes one draft file, creating its directories under the plan's drafts. */
 export async function writeDraftFile(
   root: string,
@@ -315,6 +327,24 @@ export async function ensureScratch(
   await extract(directory);
   await createOwnedFile(directory, ".complete", Buffer.from("ok\n", "utf8"));
   return directory;
+}
+
+/**
+ * Evicts scratch extractions no live plan can still need: every directory
+ * under `scratch/` whose absolute path is not in `keep` is removed. The
+ * caller computes `keep` from the non-terminal (`prepared`) plans plus the
+ * archive the current prepare is using. Eviction is best-effort
+ * housekeeping — a directory that resists removal is left for the next
+ * prepare rather than failing this one.
+ */
+export async function evictScratch(root: string, keep: ReadonlySet<string>): Promise<void> {
+  const scratchBase = path.join(fetchDirectory(root), "scratch");
+  const names = await listDirectoryNames(scratchBase).catch(() => [] as string[]);
+  for (const name of names) {
+    const directory = path.join(scratchBase, name);
+    if (keep.has(directory)) continue;
+    await removeOwnedDirectory(directory).catch(() => undefined);
+  }
 }
 
 /**

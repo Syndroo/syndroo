@@ -28,6 +28,13 @@ const MAX_ENTRIES = 65_536;
 const MAX_ENTRY_BYTES = 1_073_741_824; // 1 GiB per entry
 const MAX_TOTAL_BYTES = 4_294_967_296; // 4 GiB across the archive
 
+/**
+ * Cap on the archive file itself, enforced by the caller against the
+ * file's stat size before the file is read into memory: no archive whose
+ * entries respect the total cap above needs a larger container.
+ */
+export const MAX_ARCHIVE_FILE_BYTES = MAX_TOTAL_BYTES;
+
 const EOCD_SIGNATURE = 0x06054b50;
 const ZIP64_EOCD_SIGNATURE = 0x06064b50;
 const ZIP64_LOCATOR_SIGNATURE = 0x07064b50;
@@ -252,7 +259,18 @@ export function listZipEntries(bytes: Buffer): ZipEntry[] {
         throw new ZipError(`entry ${entry.name} overruns the archive`);
       }
       const raw = bytes.subarray(dataStart, dataEnd);
-      const data = entry.method === 0 ? Buffer.from(raw) : inflateRawSync(raw);
+      // Inflation is bounded by the declared size: a header that lies
+      // about it is refused during inflation, not after the allocation.
+      let data: Buffer;
+      if (entry.method === 0) {
+        data = Buffer.from(raw);
+      } else {
+        try {
+          data = inflateRawSync(raw, { maxOutputLength: entry.uncompressedSize });
+        } catch {
+          throw new ZipError(`entry ${entry.name} could not be decompressed within its declared size`);
+        }
+      }
       if (data.length !== entry.uncompressedSize) {
         throw new ZipError(`entry ${entry.name} decompressed to an unexpected size`);
       }

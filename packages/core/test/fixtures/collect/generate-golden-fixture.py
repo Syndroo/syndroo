@@ -16,6 +16,11 @@ grant-dai.com import that is live as files 31–77):
   Python original rather than against a retyped copy;
 - the expected file number per head post (31 + chronological index).
 
+It also refreshes the vendored expected bytes under `expected/` (the
+`staging3/` tree and the `assets/tweets/` listing) that the golden test
+compares against, so the test suite runs on any machine; this script is
+the only part of the fixture pipeline that needs the import workspace.
+
 Judgements and gaps, recorded rather than smoothed over:
 
 - The account id (`460355240`) and username come from `fx-full.json`'s
@@ -42,6 +47,7 @@ Run from anywhere:  python3 generate-golden-fixture.py
 
 import json
 import os
+import shutil
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -206,6 +212,20 @@ def main():
         json.dump(fixture, f, ensure_ascii=False, indent=2)
         f.write("\n")
     print(f"wrote {len(posts)} posts, {len(editorial)} editorial entries to {out}")
+
+    # Refresh the vendored expected bytes the golden test reads, so the
+    # suite never depends on this workspace existing on the test machine.
+    expected_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "expected")
+    for lang in ("zh", "en"):
+        dest = os.path.join(expected_dir, lang)
+        os.makedirs(dest, exist_ok=True)
+        for name in os.listdir(dest):
+            os.remove(os.path.join(dest, name))
+        for name in sorted(os.listdir(f"{BASE}/staging3/{lang}")):
+            shutil.copyfile(f"{BASE}/staging3/{lang}/{name}", os.path.join(dest, name))
+    with open(os.path.join(expected_dir, "assets-tweets.txt"), "w", encoding="utf-8") as f:
+        f.write("\n".join(real_assets) + "\n")
+    print(f"refreshed vendored expected bytes under {expected_dir}")
 
 
 if __name__ == "__main__":
