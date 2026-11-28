@@ -566,7 +566,7 @@ function attachCommands(
     .option("--connections", "list stored connections")
     .option("--operation <operationId>", "one operation")
     .option("--operations", "page through operation summaries")
-    .option("--fetch", "fetch ledger summary and recent fetch runs")
+    .option("--fetch", "fetch ledger summary")
     .option("--limit <count>", "page size for --operations (1-100)")
     .option("--cursor <cursor>", "opaque cursor for --operations")
     .action(async (options: Record<string, unknown>) => {
