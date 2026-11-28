@@ -125,7 +125,7 @@ describe("syndroo machine surface (real process)", () => {
     }
   }, 60_000);
 
-  it("--help lists the three v1 commands and touches nothing", async () => {
+  it("--help lists the v1 commands and touches nothing", async () => {
     const box = await sandbox();
 
     try {
@@ -137,11 +137,12 @@ describe("syndroo machine surface (real process)", () => {
       expect(run.stdout).toContain("Commands:");
       const commandLines = run.stdout
         .split("\n")
-        .filter((line) => /^ {2}(connect|publish|status)\b/.test(line));
+        .filter((line) => /^ {2}(connect|publish|status|fetch)\b/.test(line));
       expect(commandLines.map((line) => line.trim().split(" ")[0])).toEqual([
         "connect",
         "publish",
         "status",
+        "fetch",
       ]);
       expect(stateRootExists(box)).toBe(false);
       expect(run.socketLog).toBe("");
@@ -158,6 +159,7 @@ describe("syndroo machine surface (real process)", () => {
         ["connect", "--from-env"],
         ["publish", "--dry-run"],
         ["status", "--operations"],
+        ["fetch", "--archive"],
       ];
 
       for (const [command, option] of expected) {

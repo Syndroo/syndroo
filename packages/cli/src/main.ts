@@ -7,6 +7,7 @@ import type { CliIo } from "./io.js";
 import type { LocalRuntimeOverrides } from "./runtime/local/composition.js";
 import { createCommandContext, usageError, type CommandContext } from "./commands/context.js";
 import { runConnect, type ConnectOptions } from "./commands/connect.js";
+import { runFetch, type FetchOptions } from "./commands/fetch.js";
 import { runPublish, type PublishOptions } from "./commands/publish.js";
 import { runStatus, type StatusOptions } from "./commands/status.js";
 import {
@@ -26,7 +27,7 @@ import { cliVersion } from "./version.js";
 
 type DispatchOperation = Operation | "server";
 
-const COMMANDS: readonly DispatchOperation[] = ["connect", "publish", "status", "server"];
+const COMMANDS: readonly DispatchOperation[] = ["connect", "publish", "status", "fetch", "server"];
 
 /**
  * Global flags, extracted before Commander sees the line.
@@ -471,7 +472,7 @@ function buildProgram(io: CliIo): Command {
 
   program
     .name("syndroo")
-    .description("Local-first publish client: connect, prepare, execute and query status.")
+    .description("Local-first publish client: connect, prepare, execute and query status; fetch collects posts from a data archive.")
     .exitOverride()
     .helpOption("-h, --help", "display help for command")
     .allowExcessArguments(false)
@@ -565,6 +566,7 @@ function attachCommands(
     .option("--connections", "list stored connections")
     .option("--operation <operationId>", "one operation")
     .option("--operations", "page through operation summaries")
+    .option("--fetch", "fetch ledger summary and recent fetch runs")
     .option("--limit <count>", "page size for --operations (1-100)")
     .option("--cursor <cursor>", "opaque cursor for --operations")
     .action(async (options: Record<string, unknown>) => {
@@ -574,11 +576,41 @@ function attachCommands(
         ...(options["connections"] === true ? { connections: true } : {}),
         ...(typeof options["operation"] === "string" ? { operation: options["operation"] } : {}),
         ...(options["operations"] === true ? { operations: true } : {}),
+        ...(options["fetch"] === true ? { fetch: true } : {}),
         ...(typeof options["limit"] === "string" ? { limit: options["limit"] } : {}),
         ...(typeof options["cursor"] === "string" ? { cursor: options["cursor"] } : {}),
       };
 
       state.exit = await runStatus(ctx, statusOptions);
+    });
+
+  program
+    .command("fetch")
+    .description("Collect posts from an official X data archive into a content repository.")
+    .option("--archive <path>", "the X data archive: a .zip file or an extracted directory")
+    .option("--since <date>", "first JST date to collect (YYYY-MM-DD)")
+    .option("--until <date>", "last JST date to collect (YYYY-MM-DD, inclusive)")
+    .option("--target <dir>", "the grantdai-data repository to write into")
+    .option("--editorial <file>", "agent-supplied editorial JSON (slugs, titles, tags, translations)")
+    .option("--execute", "execute a prepared plan; the approval token arrives as JSON on standard input")
+    .option("--request-id <id>", "stable request identity for this logical call")
+    .option("--dry-run", "prepare only; writes no state and keeps no plan")
+    .option("--yes", "execute the plan this process just prepared, without bypassing any check")
+    .action(async (options: Record<string, unknown>) => {
+      const ctx = await ensureContext();
+      const fetchOptions: FetchOptions = {
+        ...(typeof options["archive"] === "string" ? { archive: options["archive"] } : {}),
+        ...(typeof options["since"] === "string" ? { since: options["since"] } : {}),
+        ...(typeof options["until"] === "string" ? { until: options["until"] } : {}),
+        ...(typeof options["target"] === "string" ? { target: options["target"] } : {}),
+        ...(typeof options["editorial"] === "string" ? { editorial: options["editorial"] } : {}),
+        ...(options["execute"] === true ? { execute: true } : {}),
+        ...(typeof options["requestId"] === "string" ? { requestId: options["requestId"] } : {}),
+        ...(options["dryRun"] === true ? { dryRun: true } : {}),
+        ...(options["yes"] === true ? { yes: true } : {}),
+      };
+
+      state.exit = await runFetch(ctx, fetchOptions);
     });
 }
 

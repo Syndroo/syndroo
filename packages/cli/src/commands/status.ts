@@ -1,10 +1,13 @@
 import type { StatusRequest } from "@syndroo/core";
 
 import { EXIT_CODE } from "../exit-codes.js";
+import { renderFetchStatus } from "../render/fetch.js";
 import { renderStatus } from "../render/human.js";
 import { renderPublication } from "../render/publication.js";
 import { publicationView } from "../render/publication-view.js";
+import { readFetchSummary } from "../runtime/fetch/store.js";
 import { callContext, renderOptions, usageError, type CommandContext } from "./context.js";
+import type { FetchStatusResult } from "./fetch-types.js";
 
 /** Raw option values as Commander hands them over. */
 export type StatusOptions = {
@@ -12,6 +15,7 @@ export type StatusOptions = {
   readonly connections?: boolean;
   readonly operation?: string;
   readonly operations?: boolean;
+  readonly fetch?: boolean;
   readonly limit?: string;
   readonly cursor?: string;
 };
@@ -19,8 +23,8 @@ export type StatusOptions = {
 /**
  * `syndroo status` — the read-only query surface.
  *
- * Exactly one of `--connections`, `--operation` and `--operations` may be used.
- * `--provider` alone asks about one provider and may also filter
+ * Exactly one of `--connections`, `--operation`, `--operations` and `--fetch`
+ * may be used. `--provider` alone asks about one provider and may also filter
  * `--connections`. `--limit` and `--cursor` belong only to `--operations`. With
  * no selector, the overview is returned. Nothing here creates the state root,
  * takes a write lock or reads a secret: reads never mutate and never repair.
@@ -29,6 +33,10 @@ export async function runStatus(
   ctx: CommandContext,
   options: StatusOptions,
 ): Promise<number> {
+  if (options.fetch === true) {
+    return await runFetchStatus(ctx, options);
+  }
+
   const request = buildStatusRequest(options);
   const runtime = ctx.runtime();
   const result = await runtime.core.status(request, callContext(ctx.io));
@@ -48,6 +56,48 @@ export async function runStatus(
   }
 
   ctx.report("status", result, renderStatus(result, { color: ctx.color }));
+
+  return EXIT_CODE.SUCCESS;
+}
+
+/**
+ * The fetch ledger view: a read of the CLI-local fetch store, not a Core
+ * status request — the collect domain has no wire operation. Read-only in
+ * the same sense as every other status view: it creates nothing, takes no
+ * lock and repairs nothing; a machine that never fetched reports an empty
+ * ledger.
+ */
+async function runFetchStatus(
+  ctx: CommandContext,
+  options: StatusOptions,
+): Promise<number> {
+  if (
+    options.provider !== undefined ||
+    options.connections === true ||
+    options.operation !== undefined ||
+    options.operations === true ||
+    options.limit !== undefined ||
+    options.cursor !== undefined
+  ) {
+    throw usageError("USAGE");
+  }
+
+  const summary = await readFetchSummary(ctx.runtime().stateRoot);
+  const entries = summary?.ledger.entries ?? {};
+  const numbers = Object.values(entries).map((entry) => entry.number);
+  const lastImport = summary?.ledger.lastImport;
+  const result: FetchStatusResult = {
+    type: "fetch",
+    ledger: {
+      count: Object.keys(entries).length,
+      lastNumber: numbers.length > 0 ? Math.max(...numbers) : null,
+      lastPostId: lastImport?.postId ?? null,
+      lastPostDate: lastImport?.date ?? null,
+    },
+  };
+
+
+  ctx.report("status", result, renderFetchStatus(result));
 
   return EXIT_CODE.SUCCESS;
 }

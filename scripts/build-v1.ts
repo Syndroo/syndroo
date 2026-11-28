@@ -1,7 +1,7 @@
 /**
  * Architecture-v1 build graph (A0 wiring).
  *
- * This is wiring, not implementation. It builds the eleven packages in the
+ * This is wiring, not implementation. It builds the v1 packages in the
  * shared dependency order (`./lib/v1-stages.ts`) and reports every stage by name
  * and exit code, including stages that have no `src/**\/*.ts` yet. A stage with
  * no sources is reported as MISSING and fails the run unless `--allow-missing`

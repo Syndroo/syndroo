@@ -54,13 +54,14 @@ Contributors can instead run `npm ci`, `npm run build`, and
 
 ## Command surface
 
-Three local business commands, plus the optional server workflow, help and
+Four local business commands, plus the optional server workflow, help and
 version:
 
 ```text
 connect [options] [provider]  Connect, update or disconnect a provider account.
 publish [options]             Prepare, execute or retry a publication.
 status [options]              Query providers, connections and operations.
+fetch [options]               Collect posts from an official X data archive.
 server [options] <command>    Initialize or operate a Cloudflare deployment.
 ```
 
@@ -291,6 +292,7 @@ through `status --connections`; an unknown id is `NOT_FOUND` and a repeated id i
 | `--connections` | List stored connections. May be combined with `--provider`. |
 | `--operation <operationId>` | Read one operation. |
 | `--operations` | Page through operation summaries. |
+| `--fetch` | Fetch ledger summary. |
 | `--limit <count>` | Page size for `--operations`, 1 to 100. |
 | `--cursor <cursor>` | Opaque cursor for `--operations`. |
 
@@ -302,13 +304,52 @@ syndroo status --provider bluesky --connections
 syndroo status --operation op_example
 syndroo status --operations --limit 20
 syndroo status --operations --limit 20 --cursor <cursor>
+syndroo status --fetch
 ```
 
-At most one of `--connections`, `--operation` and `--operations` may be used.
-`--provider` cannot be combined with `--operation` or `--operations`. `--limit`
-and `--cursor` belong only to `--operations`. With no selector, the overview is
-returned. Nothing here creates the state root, takes a write lock, reads a secret
-or calls a provider: reads never mutate and never repair.
+At most one of `--connections`, `--operation`, `--operations` and `--fetch` may
+be used. `--provider` cannot be combined with `--operation` or `--operations`.
+`--limit` and `--cursor` belong only to `--operations`. With no selector, the
+overview is returned. Nothing here creates the state root, takes a write lock,
+reads a secret or calls a provider: reads never mutate and never repair.
+
+### `fetch`
+
+Local CLI only. Collects one account's posts from the official X data archive
+into a grantdai-data repository, in two phases like `publish`. The transport
+is the user-downloaded archive only: no network access, no scraping, no API.
+
+Unverified: `@syndroo/provider-x` is fixture-tested; no real X archive has
+been run yet. First real-archive acceptance is pending.
+
+| Flag | Effect |
+| --- | --- |
+| `--archive <path>` | The X data archive: a `.zip` file (extracted once into the state root's scratch area; a dry run extracts to a temporary directory instead) or an extracted directory. |
+| `--target <dir>` | The grantdai-data repository; must hold `tweets/zh` and `tweets/en`. |
+| `--since <date>` | First JST date (`YYYY-MM-DD`); default is the beginning of time. |
+| `--until <date>` | Last JST date, inclusive; default is today (JST). |
+| `--editorial <file>` | Agent-supplied editorial JSON keyed by head post id (`slug`, `titleZh`, `titleEn`, `tags`, `enText`, optional `threadEn`, optional approved `zhText`). |
+| `--execute` | Execute a prepared plan; the approval token arrives only as `{"approvalToken":"…"}` on standard input. |
+| `--request-id <id>` | Stable request identity for this logical call. |
+| `--dry-run` | Prepare only; writes no state and keeps no plan (a zip is extracted to a temporary directory that is removed afterwards). |
+| `--yes` | Execute the plan this process just prepared, without bypassing any check. |
+
+```bash
+syndroo fetch --archive ~/Downloads/twitter-2026-11-28.zip \
+  --target ~/grantdai-data --editorial ./editorial.json \
+  --since 2026-11-12 --until 2026-11-26 --json
+printf '%s' '{"approvalToken":"TOKEN_FROM_PREPARE"}' | syndroo fetch --execute --json
+syndroo status --fetch --json
+```
+
+Prepare freezes a plan and a draft workspace under the state root
+(`<stateRoot>/fetch/`): the Chinese drafts are final, the English drafts hold
+the editorial translations (or a placeholder the execute phase refuses), and
+video posters are supplied into the drafts by the agent. Execute re-verifies
+the frozen plan — Chinese draft hashes, no placeholder, the plan's content
+checks re-run over the final draft contents, posters and media present,
+ledger and repository unmoved — before writing anything, and records
+the import in the ledger, so a rerun of the same window imports nothing twice.
 
 ## Configuration
 

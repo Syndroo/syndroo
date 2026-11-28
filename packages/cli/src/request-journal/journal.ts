@@ -13,7 +13,7 @@ export type JournalEntry = {
   readonly requestId: string;
   /** Non-secret metadata only: never a credential and never content bytes. */
   readonly contentMetadata: {
-    readonly family: "connect" | "publish";
+    readonly family: "connect" | "publish" | "fetch";
     readonly kind: string;
     readonly targets: readonly string[];
     readonly bytes: number;

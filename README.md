@@ -121,17 +121,22 @@ Contributors can build the repository without installing from npm:
 
 ```bash
 npm ci
-npm run build                 # builds all eleven v1 packages in dependency order
+npm run build                 # builds all twelve build-graph packages in dependency order
 node packages/cli/dist/bin.js --help
 ```
 
-When using the installed package, the three local commands are:
+When using the installed package, the local commands are:
 
 ```bash
 syndroo connect bluesky
 syndroo publish --input post.json
 syndroo status
+syndroo fetch --archive ~/Downloads/twitter-2026-11-28.zip --target ~/grantdai-data
 ```
+
+`fetch` is the read-side addition: it collects your own X posts from the
+official X data archive (never the network) into a content repository. It is
+local-CLI only; see [docs/cli-manual.md](docs/cli-manual.md#fetch).
 
 ## Quickstart
 
@@ -395,7 +400,7 @@ sandbox. The full trust and fingerprint policy is in
 
 ```bash
 npm ci
-npm run build        # build all eleven packages
+npm run build        # build all twelve packages
 npm run check        # type-check the v1 tools and inspect built artifacts
 npm test             # per-package tests via scripts/check-v1.ts
 npm run test:v1      # the same tests under one vitest run

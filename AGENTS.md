@@ -13,7 +13,9 @@
 Syndroo is an npm-workspaces TypeScript monorepo. Architecture v1 is eleven
 packages; the specs under
 `docs/superpowers/specs/architecture-v1/` are authoritative when prose here is
-older than the code.
+older than the code. One further package, `packages/provider-x`, is registered
+in the build graph as a read-side Source package: it is not part of the v1
+publish architecture and adds no publish provider (see "Platform adapters").
 
 ```text
 packages/core              Private: use cases, domain, protocol, ports
@@ -23,6 +25,8 @@ packages/provider-threads  Official Threads provider (text)
 packages/provider-linkedin Official LinkedIn provider (text)
 packages/provider-mastodon Official Mastodon provider (text, federated)
 packages/provider-devto    Official DEV.to provider (article)
+packages/provider-x        Read-side X Source (official data archive only;
+                           not a publish provider, local CLI `fetch` only)
 packages/sdk               Public HTTP client, protocol types and wait
 packages/cli               Public `syndroo`: local connect/publish/status plus
                            server workflow, renderers, runtime and bundled Skill
@@ -31,7 +35,7 @@ packages/cloudflare        Public Worker artifact: D1, Queues, Cron
 scripts/                   Build, protocol and provider-catalog export, checks
 ```
 
-CLI internals: `packages/cli/src/commands/` holds the three local commands,
+CLI internals: `packages/cli/src/commands/` holds the four local commands,
 `packages/cli/src/runtime/` holds the filesystem, provider and transport
 adapters, `packages/cli/src/render/` holds the human and JSON renderers,
 `packages/cli/src/request-journal/` holds request identity, and
@@ -57,7 +61,7 @@ of duplicating egress enforcement. `@syndroo/cloudflare` imports only
 - Keep NodeNext ESM `.js` import suffixes in TypeScript source.
 - Keep JSON, JSONC, SQL, and Markdown in their native formats.
 - Prefer the smallest concrete design that satisfies current requirements.
-- Keep one Core entry point: `createCore()` in `@syndroo/core` owns connect, prepare, execute, retry and status. Adapters may not reimplement or relax a protocol rule.
+- Keep one Core entry point: `createCore()` in `@syndroo/core` owns connect, prepare, execute, retry and status. Adapters may not reimplement or relax a protocol rule. One recorded exception: the `fetch` command family is CLI-local by design and does not go through `createCore()`. Its collect domain (assemble, convert, validate, ledger) lives in `@syndroo/core` as pure functions; the protocol rules around it — plan freeze, the approval token, the import ledger, and draft re-verification before execute — are owned by the CLI fetch runtime (`packages/cli/src/commands/fetch.ts` and `packages/cli/src/runtime/fetch/`), and the fetch bullet under "Local invariants" states them. No other command family may cite this exception as precedent without recording its own.
 - Providers implement the `@syndroo/provider-sdk` contract only; they must not reach for CLI, state, HTTP or filesystem APIs.
 - Keep the runtime adapters concrete: filesystem and SQLite state in `packages/cli` and `packages/server`, D1 in `packages/cloudflare`. Do not add a generic repository layer, ORM, or adapter factory hierarchy.
 - Do not add a dependency-injection container or speculative runtime abstraction.
@@ -83,8 +87,13 @@ explicit registry and the user override described in
 `docs/superpowers/specs/architecture-v1/01-architecture-design.md`.
 
 Do not claim platform support before the provider, its contract tests, its
-registry entry and its documentation all exist. X and Tumblr are not part of
-architecture v1.
+registry entry and its documentation all exist. Tumblr is not part of
+architecture v1. X is not a publish provider and has no v1 publish support;
+the only X surface is the read-side Source package `@syndroo/provider-x`
+(official data archive transport, zero network egress), registered as a
+protocol addition behind the provider-sdk `./source` contract and the local
+CLI's `fetch` command family. It has no server or SDK surface, and it must
+never be listed as a publish provider or added to the provider catalog.
 
 ## Local invariants
 
@@ -95,6 +104,14 @@ architecture v1.
 - `publish` parses its input once, freezes the intent, and never re-reads the
   input after confirmation. `execute` sends only against an approval token that
   still matches the frozen binding.
+- The `fetch` family keeps its own state under `<stateRoot>/fetch/` (plans,
+  drafts, ledger) under the same write lock. Prepare freezes the plan
+  and the Chinese drafts; the English drafts and video posters are finished
+  by the agent inside the draft workspace, and execute re-verifies the
+  Chinese draft hashes, the absence of translation placeholders, the plan's
+  content checks re-run over the final draft contents, poster and media
+  presence, and the ledger/repository position before writing. A moved
+  repository is a refusal, never a silent renumber.
 - Dry-run is read-only: no lock, no credential resolution, no network calls, no
   state writes.
 - An `unknown` target outcome stops blind retries; a retry may select only
@@ -176,7 +193,7 @@ architecture v1.
 
 ```bash
 npm ci
-npm run build                     # scripts/build-v1.ts: all eleven packages, in order
+npm run build                     # scripts/build-v1.ts: all twelve packages, in order
 npm run check                     # check:v1-tools then scripts/check-v1.ts
 npm test                          # scripts/check-v1.ts --tests
 npm run test:v1                   # the same tests under one vitest run
@@ -185,7 +202,8 @@ node scripts/server-cli-artifact-smoke.ts # packed external-project proof
 git commit --signoff              # DCO: the CI check needs a SHA range, see below
 ```
 
-All eleven v1 packages share version `0.7.0` and Node engine
+All twelve packages in the build graph (the eleven v1 packages plus
+`@syndroo/provider-x`) share version `0.7.2` and Node engine
 `>=24.19.0`. `@syndroo/core` is private and is inlined into the three built
 artifacts (`@syndroo/cli`, `@syndroo/server`, `@syndroo/cloudflare`); those
 artifacts must not list it in `dependencies`.

@@ -3,8 +3,13 @@ import { ProtocolError } from "@syndroo/core";
 import { CliError } from "../cli-error.js";
 import { EXIT_CODE, type ExitCode } from "../exit-codes.js";
 
-/** The three protocol families the CLI speaks. */
-export type Operation = "connect" | "publish" | "status";
+/**
+ * The protocol families the CLI speaks. `fetch` is the read-side addition:
+ * a local-CLI-only command family (archive Source + Core collect domain)
+ * that speaks the same envelope and exit-code contract without adding a
+ * Core wire operation, so the server and SDK surfaces do not carry it.
+ */
+export type Operation = "connect" | "publish" | "status" | "fetch";
 
 /** Server management is a CLI-local surface, not a Core protocol operation. */
 export type ServerSubcommand =
@@ -322,6 +327,26 @@ const MESSAGES: Readonly<Record<string, string>> = {
   STATE_RECOVERY_REQUIRED: "The local state needs operator recovery.",
   DURABILITY_ERROR: "The local state could not be updated.",
   CANCELLED: "The local call was cancelled.",
+  FETCH_ARCHIVE_INVALID: "The archive could not be read as an official X data archive.",
+  FETCH_TARGET_INVALID: "The target directory is not a grantdai-data repository.",
+  FETCH_EDITORIAL_INVALID: "The editorial document is not valid.",
+  FETCH_MISSING_EDITORIAL: "Editorial metadata is missing for a post in the window.",
+  FETCH_INVALID_SLUG: "An editorial slug is not a lowercase hyphenated slug.",
+  FETCH_INVALID_TAGS: "Editorial tags must come from the fixed tag vocabulary.",
+  FETCH_DUPLICATE_SLUG: "The same editorial slug is used by more than one post.",
+  FETCH_MISSING_THREAD_TRANSLATION:
+    "The editorial thread translations do not match the thread length.",
+  FETCH_MEDIA_EXTENSION_UNKNOWN: "A media entry carries no file extension.",
+  FETCH_VALIDATION_FAILED: "The frozen plan failed the pre-write checks.",
+  FETCH_PLAN_STALE:
+    "The repository or the ledger changed since prepare. Prepare again.",
+  FETCH_DRAFT_CHANGED: "A frozen Chinese draft changed since prepare. Prepare again.",
+  FETCH_TRANSLATION_PENDING:
+    "An English draft still holds the translation placeholder.",
+  FETCH_POSTER_MISSING: "A video poster is missing from the draft workspace.",
+  FETCH_MEDIA_MISSING: "Media bytes named by the plan are missing.",
+  FETCH_EXECUTION_UNKNOWN:
+    "A previous execution of this plan ended with an unknown outcome. Inspect the target repository before retrying.",
 };
 
 export function staticMessage(code: string): string {

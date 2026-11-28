@@ -2,8 +2,10 @@
 
 Architecture v1 replaces the earlier CLI-first release train. The product under
 test is eleven packages: `provider-sdk`, `core`, five official providers, `sdk`,
-`server`, `cli` and `cloudflare`. The `0.7.0` train is release-prepared but not
-published and has no live-account acceptance.
+`server`, `cli` and `cloudflare`. The build graph additionally builds and tests
+`provider-x`, the read-side X Source package behind the local CLI's `fetch`
+command; it is not a publish provider. The `0.7.0` train is release-prepared
+but not published and has no live-account acceptance.
 
 A pass at one layer never stands in for another. Unit tests do not prove
 packaging, packaging does not prove platform behaviour, and no layer here proves
@@ -17,7 +19,7 @@ live-account acceptance on any provider.
 | `npm run check` | `check:v1-tools` then `scripts/check-v1.ts` | Every v1 package type-checks; each built bundle inlines private Core and keeps it out of `dependencies` |
 | `npm test` | `scripts/check-v1.ts --tests` | Every package with tests runs its own `npm test` |
 | `npm run test:v1` | `vitest --config vitest.v1.config.ts` | The same tests under one run, useful while iterating |
-| `npm run build` | `scripts/build-v1.ts` | All eleven packages build in dependency order |
+| `npm run build` | `scripts/build-v1.ts` | All twelve build-graph packages build in dependency order |
 | `npm run check:provider-catalog` | `generate-provider-catalog.ts --check` | The checked-in CLI provider catalog matches the built official providers |
 | `npm run check:pack` | `check-v1.ts --pack` | Each stage's `npm pack --dry-run` succeeds |
 | `node scripts/server-cli-artifact-smoke.ts` | Pack existing CLI/Worker bundles and install them in a disposable external project through a bounded loopback registry | The generated project resolves exact package versions, contains no source path dependency, passes help/doctor/module import, and completes a Wrangler deploy dry run |
@@ -200,6 +202,9 @@ uses no real credential, and publishes nothing.
 ## What is not verified
 
 - Live-account publishing for any provider.
+- A real X data archive through `provider-x` and the `fetch` family: the
+  Source is fixture-tested against synthetic archives only; no real archive
+  has been run yet, and the first real-archive acceptance is pending.
 - The physical terminal behaviour behind the output seams: real resize, real
   Ctrl-C during a redraw and a genuine `EPIPE` are argued from the scripted
   `rows`, `onResize`, `signal` and `stdout.emit("error")` seams rather than
