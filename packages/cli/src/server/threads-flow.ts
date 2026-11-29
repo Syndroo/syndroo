@@ -220,7 +220,7 @@ export function assertConnectionId(value: string): string {
   return value;
 }
 
-function boundedInteger(
+export function boundedInteger(
   value: number,
   min: number,
   max: number,

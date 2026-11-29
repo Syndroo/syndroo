@@ -286,6 +286,29 @@ Use the same `--request-id` when recovering an uncertain attempt. `--restart`
 alone resumes the current draft; abandoning it requires both `--restart` and a
 different explicit `--request-id`. Save no extra copy of the App Secret.
 
+## Mastodon OAuth
+
+The callback is `PUBLIC_ORIGIN/oauth/callback/mastodon`, on the same canonical
+HTTPS origin as Threads. Unlike Threads there is no deployment-level app
+secret: by default the provider registers an app with the user's instance
+during connect, and that registration carries the callback.
+
+```bash
+syndroo server connect mastodon --instance https://mastodon.social
+```
+
+Scopes default to `read:accounts,write:statuses`; override them with
+`--scopes`. A pre-registered app may be supplied with `--client-id <id>` plus
+its secret from hidden input, `MASTODON_CLIENT_SECRET`, or
+`--client-secret-stdin`; the pair is used for that attempt only and is never
+saved. The CLI saves the verified instance and connection reference after the
+callback succeeds. Show the authorization URL to the user and wait for them to
+complete the instance's prompt.
+
+Use the same `--request-id` when recovering an uncertain attempt. `--restart`
+alone resumes the current draft; abandoning it requires both `--restart` and a
+different explicit `--request-id`.
+
 ## Manual CI
 
 CI setup requires a confirmed deployment, a connected Threads account, explicit

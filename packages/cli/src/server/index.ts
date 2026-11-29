@@ -24,6 +24,11 @@ import {
   type ServerGithubCiResult,
 } from "./github.js";
 import { runServerInit, type ServerInitResult } from "./init.js";
+import {
+  runServerMastodonConnect,
+  type MastodonClientFactory,
+  type ServerMastodonConnectResult,
+} from "./mastodon.js";
 import { createNodeProcessRunner, type ProcessRunner } from "./process.js";
 import {
   runServerThreadsConnect,
@@ -43,6 +48,7 @@ export type ServerResult =
   | ServerDeployResult
   | ServerThreadsConnectResult
   | ServerThreadsPublishResult
+  | ServerMastodonConnectResult
   | ServerGithubCiResult;
 
 export type ServerOverrides = {
@@ -52,6 +58,7 @@ export type ServerOverrides = {
   readonly stateRoot?: string;
   readonly fetch?: typeof fetch;
   readonly threadsClientFactory?: ThreadsClientFactory;
+  readonly mastodonClientFactory?: MastodonClientFactory;
   readonly runDeploy?: typeof runServerDeploy;
   readonly now?: (() => number) | (() => string);
 };
@@ -405,6 +412,77 @@ export function registerServerCommands(
       );
       ctx.report(result, [
         `Threads connection: ${result.connectionId}`,
+        `Callback URL: ${result.callbackUrl}`,
+      ]);
+    });
+
+  connect.command("mastodon")
+    .description("Authorize one Mastodon account through the deployed server.")
+    .option("--instance <url>")
+    .option(
+      "--scopes <scopes>",
+      "comma-separated OAuth scopes (default: read:accounts,write:statuses)",
+    )
+    .option("--client-id <id>")
+    .option("--client-secret-stdin", "read the client secret from stdin")
+    .option("--request-id <id>")
+    .option(
+      "--restart",
+      "with a different --request-id, abandon a pending Mastodon attempt",
+    )
+    .option("--timeout-ms <number>")
+    .option("--interval-ms <number>")
+    .action(async (options: Record<string, unknown>) => {
+      const ctx = context(io, globals, overrides, server.opts<{ project?: string }>()["project"]);
+      const scopes = typeof options["scopes"] === "string"
+        ? options["scopes"]
+            .split(",")
+            .map((scope) => scope.trim())
+            .filter((scope) => scope.length > 0)
+        : undefined;
+      const result = await runServerMastodonConnect(
+        {
+          io,
+          projectDirectory: projectDirectory(ctx),
+          stateRoot: ctx.stateRoot,
+          env: io.env,
+          json: globals.json,
+          sleepMs: integerOption(
+            options["timeoutMs"],
+            BOOTSTRAP_TIMEOUT_LIMITS.defaultMs,
+            BOOTSTRAP_TIMEOUT_LIMITS.minMs,
+            BOOTSTRAP_TIMEOUT_LIMITS.maxMs,
+          ),
+          waitTimeoutMs: integerOption(
+            options["timeoutMs"],
+            BOOTSTRAP_TIMEOUT_LIMITS.defaultMs,
+            BOOTSTRAP_TIMEOUT_LIMITS.minMs,
+            BOOTSTRAP_TIMEOUT_LIMITS.maxMs,
+          ),
+          pollIntervalMs: integerOption(
+            options["intervalMs"],
+            PUBLISH_WAIT_LIMITS.defaultIntervalMs,
+            PUBLISH_WAIT_LIMITS.minIntervalMs,
+            PUBLISH_WAIT_LIMITS.maxIntervalMs,
+          ),
+          ...(overrides.mastodonClientFactory === undefined
+            ? {}
+            : { clientFactory: overrides.mastodonClientFactory }),
+          ...(overrides.fetch === undefined ? {} : { fetch: overrides.fetch }),
+          ...(ctx.randomUUID === undefined ? {} : { randomUUID: ctx.randomUUID }),
+          ...(typeof overrides.now === "function" ? { now: overrides.now as () => number } : {}),
+        },
+        {
+          clientSecretStdin: options["clientSecretStdin"] === true,
+          restart: options["restart"] === true,
+          ...(typeof options["instance"] === "string" ? { instance: options["instance"] } : {}),
+          ...(scopes === undefined ? {} : { scopes }),
+          ...(typeof options["clientId"] === "string" ? { clientId: options["clientId"] } : {}),
+          ...(typeof options["requestId"] === "string" ? { requestId: options["requestId"] } : {}),
+        },
+      );
+      ctx.report(result, [
+        `Mastodon connection: ${result.connectionId}`,
         `Callback URL: ${result.callbackUrl}`,
       ]);
     });

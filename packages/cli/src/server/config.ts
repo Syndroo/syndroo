@@ -33,12 +33,18 @@ export type ServerThreadsConfig = {
   readonly connectionId?: string;
 };
 
+export type ServerMastodonConfig = {
+  readonly instance?: string;
+  readonly connectionId?: string;
+};
+
 export type ServerConfig = {
   readonly version: 1;
   readonly projectId: string;
   readonly scope: string;
   readonly publicOrigin?: string;
   readonly threads?: ServerThreadsConfig;
+  readonly mastodon?: ServerMastodonConfig;
 };
 
 export type LoadedServerConfig = {
@@ -52,6 +58,10 @@ export type ServerConfigUpdate = {
   readonly publicOrigin?: string | null;
   readonly threads?: {
     readonly appId?: string | null;
+    readonly connectionId?: string | null;
+  };
+  readonly mastodon?: {
+    readonly instance?: string | null;
     readonly connectionId?: string | null;
   };
 };
@@ -155,7 +165,14 @@ function validateConfig(value: unknown): ServerConfig {
     throw configError("SERVER_CONFIG_INVALID");
   }
 
-  const allowed = new Set(["version", "projectId", "scope", "publicOrigin", "threads"]);
+  const allowed = new Set([
+    "version",
+    "projectId",
+    "scope",
+    "publicOrigin",
+    "threads",
+    "mastodon",
+  ]);
   for (const key of Object.keys(value)) {
     if (!allowed.has(key)) {
       throw configError("SERVER_CONFIG_UNKNOWN_KEY");
@@ -203,6 +220,36 @@ function validateConfig(value: unknown): ServerConfig {
     };
   }
 
+  let mastodon: ServerMastodonConfig | undefined;
+  if (value["mastodon"] !== undefined) {
+    const raw = value["mastodon"];
+    if (!isRecord(raw)) {
+      throw configError("SERVER_CONFIG_INVALID");
+    }
+    for (const key of Object.keys(raw)) {
+      if (key !== "instance" && key !== "connectionId") {
+        throw configError("SERVER_CONFIG_UNKNOWN_KEY");
+      }
+    }
+    if (raw["instance"] !== undefined && !canonicalHttpsOrigin(raw["instance"])) {
+      throw configError("SERVER_CONFIG_INVALID");
+    }
+    if (
+      raw["connectionId"] !== undefined &&
+      !strictString(raw["connectionId"], CONNECTION_ID)
+    ) {
+      throw configError("SERVER_CONFIG_INVALID");
+    }
+    mastodon = {
+      ...(raw["instance"] === undefined
+        ? {}
+        : { instance: raw["instance"] as string }),
+      ...(raw["connectionId"] === undefined
+        ? {}
+        : { connectionId: raw["connectionId"] as string }),
+    };
+  }
+
   return {
     version: 1,
     projectId: value["projectId"] as string,
@@ -211,6 +258,7 @@ function validateConfig(value: unknown): ServerConfig {
       ? {}
       : { publicOrigin: value["publicOrigin"] as string }),
     ...(threads === undefined ? {} : { threads }),
+    ...(mastodon === undefined ? {} : { mastodon }),
   };
 }
 
@@ -384,6 +432,22 @@ export async function updateServerConfig(
       text,
       ["threads", "connectionId"],
       update.threads.connectionId === null ? undefined : update.threads.connectionId,
+    );
+  }
+  if (update.mastodon?.instance !== undefined) {
+    text = applyModification(
+      text,
+      ["mastodon", "instance"],
+      update.mastodon.instance === null ? undefined : update.mastodon.instance,
+    );
+  }
+  if (update.mastodon?.connectionId !== undefined) {
+    text = applyModification(
+      text,
+      ["mastodon", "connectionId"],
+      update.mastodon.connectionId === null
+        ? undefined
+        : update.mastodon.connectionId,
     );
   }
 

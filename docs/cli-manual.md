@@ -81,6 +81,7 @@ directory and is never inferred from a parent.
 | `server doctor` | Read-only local and authenticated checks. It does not repair, install, generate keys, create resources, or prove publication readiness. |
 | `server deploy --yes` | Provision missing owned resources and deploy the packed Worker. `--account ID` selects or reconciles an account; `--recover PATH|-` imports nonsecret ownership evidence; `--credentials-stdin` imports missing generated credentials. |
 | `server connect threads` | Run Threads OAuth against the confirmed deployment. Uses `--app-id ID`; App Secret comes from hidden input, `THREADS_APP_SECRET`, or `--app-secret-stdin`. |
+| `server connect mastodon` | Run Mastodon OAuth against the confirmed deployment. Uses `--instance URL`; scopes default to `read:accounts,write:statuses` (override with `--scopes`). The app is registered with the instance dynamically unless `--client-id ID` is supplied with a client secret from hidden input, `MASTODON_CLIENT_SECRET`, or `--client-secret-stdin`. |
 | `server ci setup github --repo OWNER/REPO --yes` | Install the manual workflow locally and configure the scoped `threads-ci` GitHub environment. It never uploads the Cloudflare admin or encryption keys. |
 | `server publish threads` | Publish one `{ "text": string }` document with a scoped `SYNDROO_TOKEN`, explicit `--yes`, and a stable `--request-id`. |
 

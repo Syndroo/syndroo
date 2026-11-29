@@ -365,3 +365,194 @@ export async function clearThreadsConnectDraftIfMatchesLocked(
   await clearThreadsConnectDraftLocked(stateRoot, projectId);
   return true;
 }
+
+export type MastodonConnectDraft = {
+  readonly version: 1;
+  readonly projectId: string;
+  readonly origin: string;
+  readonly instance: string;
+  readonly requestId: string;
+  readonly createdAt: string;
+};
+
+export type MastodonConnectDraftClaim = {
+  readonly draft: MastodonConnectDraft;
+  readonly reused: boolean;
+};
+
+function mastodonDraftFileName(projectId: string): string {
+  if (!UUID.test(projectId)) {
+    throw stateError("SERVER_STATE_RECOVERY_REQUIRED", "INSPECT_SERVER_STATE");
+  }
+  return `mastodon-connect-${projectId}.json`;
+}
+
+function validateMastodonDraft(
+  value: unknown,
+  projectId: string,
+): MastodonConnectDraft {
+  if (
+    !isRecord(value) ||
+    value["version"] !== 1 ||
+    value["projectId"] !== projectId ||
+    typeof value["origin"] !== "string" || !ORIGIN.test(value["origin"]) ||
+    typeof value["instance"] !== "string" || !ORIGIN.test(value["instance"]) ||
+    typeof value["requestId"] !== "string" || !REQUEST_ID.test(value["requestId"]) ||
+    typeof value["createdAt"] !== "string" || !Number.isFinite(Date.parse(value["createdAt"]))
+  ) {
+    throw stateError("SERVER_MASTODON_RESUME_CONFLICT", "INSPECT_SERVER_STATE");
+  }
+  return {
+    version: 1,
+    projectId,
+    origin: value["origin"],
+    instance: value["instance"],
+    requestId: value["requestId"],
+    createdAt: value["createdAt"],
+  };
+}
+
+export async function loadMastodonConnectDraft(
+  stateRoot: string,
+  projectId: string,
+): Promise<MastodonConnectDraft | null> {
+  return await loadMastodonConnectDraftLocked(stateRoot, projectId);
+}
+
+export async function loadMastodonConnectDraftLocked(
+  stateRoot: string,
+  projectId: string,
+): Promise<MastodonConnectDraft | null> {
+  const value = await readJson(
+    stateRoot,
+    mastodonDraftFileName(projectId),
+    "SERVER_MASTODON_RESUME_CONFLICT",
+  );
+  if (value === null) return null;
+  if (isRecord(value) && value["deleted"] === true && Object.keys(value).length === 1) {
+    return null;
+  }
+  return validateMastodonDraft(value, projectId);
+}
+
+async function writeMastodonConnectDraftLocked(
+  stateRoot: string,
+  draft: MastodonConnectDraft,
+): Promise<void> {
+  const validated = validateMastodonDraft(draft, draft.projectId);
+  try {
+    await writePrivateStateFile(
+      stateRoot,
+      mastodonDraftFileName(validated.projectId),
+      Buffer.from(`${JSON.stringify(validated, null, 2)}\n`),
+    );
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw stateError("SERVER_MASTODON_RESUME_WRITE_FAILED", "INSPECT_SERVER_STATE");
+  }
+}
+
+export async function saveMastodonConnectDraftLocked(
+  stateRoot: string,
+  draft: MastodonConnectDraft,
+): Promise<void> {
+  await writeMastodonConnectDraftLocked(stateRoot, draft);
+}
+
+export async function saveMastodonConnectDraft(
+  stateRoot: string,
+  draft: MastodonConnectDraft,
+): Promise<void> {
+  try {
+    await withDeploymentStateLock(stateRoot, async () => {
+      await saveMastodonConnectDraftLocked(stateRoot, draft);
+    });
+  } catch (error) {
+    if (error instanceof CliError) throw error;
+    throw stateError("SERVER_MASTODON_RESUME_WRITE_FAILED", "INSPECT_SERVER_STATE");
+  }
+}
+
+export async function claimMastodonConnectDraftLocked(
+  stateRoot: string,
+  options: {
+    readonly projectId: string;
+    readonly origin: string;
+    readonly instance: string;
+    readonly requestId?: string;
+    readonly restart: boolean;
+    readonly newRequestId: () => string;
+    readonly now: () => string;
+  },
+): Promise<MastodonConnectDraftClaim> {
+  const pending = await loadMastodonConnectDraftLocked(
+    stateRoot,
+    options.projectId,
+  );
+  if (pending !== null) {
+    const requestId = options.requestId ?? pending.requestId;
+    const bindingMismatch =
+      pending.origin !== options.origin || pending.instance !== options.instance;
+    if (
+      bindingMismatch &&
+      !(options.restart && requestId !== pending.requestId)
+    ) {
+      throw stateError("SERVER_MASTODON_RESUME_CONFLICT", "INSPECT_MASTODON_CONNECT_STATE");
+    }
+    if (!options.restart && requestId !== pending.requestId) {
+      throw stateError("SERVER_MASTODON_RESUME_CONFLICT", "REUSE_PENDING_MASTODON_REQUEST_ID");
+    }
+    if (requestId === pending.requestId) {
+      return { draft: pending, reused: true };
+    }
+  }
+
+  const draft: MastodonConnectDraft = {
+    version: 1,
+    projectId: options.projectId,
+    origin: options.origin,
+    instance: options.instance,
+    requestId: options.requestId ?? options.newRequestId(),
+    createdAt: options.now(),
+  };
+  await writeMastodonConnectDraftLocked(stateRoot, draft);
+  return { draft, reused: false };
+}
+
+export async function clearMastodonConnectDraft(
+  stateRoot: string,
+  projectId: string,
+): Promise<void> {
+  await withDeploymentStateLock(stateRoot, async () => {
+    await clearMastodonConnectDraftLocked(stateRoot, projectId);
+  });
+}
+
+export async function clearMastodonConnectDraftLocked(
+  stateRoot: string,
+  projectId: string,
+): Promise<void> {
+  // Same tombstone contract as the Threads draft: the loader rejects an empty
+  // object, so a fixed `deleted:true` body marks the attempt as cleared.
+  try {
+    await writePrivateStateFile(
+      stateRoot,
+      mastodonDraftFileName(projectId),
+      Buffer.from('{"deleted":true}\n'),
+    );
+  } catch {
+    throw stateError("SERVER_MASTODON_RESUME_WRITE_FAILED", "INSPECT_SERVER_STATE");
+  }
+}
+
+export async function clearMastodonConnectDraftIfMatchesLocked(
+  stateRoot: string,
+  projectId: string,
+  requestId: string,
+): Promise<boolean> {
+  const current = await loadMastodonConnectDraftLocked(stateRoot, projectId);
+  if (current === null) return true;
+  if (current.requestId !== requestId) return false;
+  await clearMastodonConnectDraftLocked(stateRoot, projectId);
+  return true;
+}

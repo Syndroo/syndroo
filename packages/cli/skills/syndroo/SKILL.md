@@ -1,6 +1,6 @@
 ---
 name: syndroo
-description: Use when the user asks to publish through Syndroo, manage provider connections, read publication status, collect the user's X posts from an official X data archive into their content repository, initialize a user-owned Syndroo deployment, deploy its Cloudflare Worker, connect Threads, or configure manual GitHub CI.
+description: Use when the user asks to publish through Syndroo, manage provider connections, read publication status, collect the user's X posts from an official X data archive into their content repository, initialize a user-owned Syndroo deployment, deploy its Cloudflare Worker, connect Threads or Mastodon, or configure manual GitHub CI.
 ---
 
 # Syndroo
@@ -11,7 +11,8 @@ platforms directly, and keeps state in a local directory. That local path uses
 no server, queue, or database.
 
 A separate `server` command family can initialize a thin user-owned Cloudflare
-deployment project, deploy it, connect Threads, and configure manual GitHub CI.
+deployment project, deploy it, connect Threads or Mastodon, and configure
+manual GitHub CI.
 The two paths share protocol contracts, not credentials or state.
 
 The local path speaks protocol v1 with three commands: `connect`, `publish`,
@@ -113,7 +114,7 @@ Read the one that matches the current branch:
 
 - Exact commands, flags, exit codes and JSON fields: [references/cli.md](references/cli.md)
 - A prepare, execute or status result already returned and you must explain it: [references/delivery-semantics.md](references/delivery-semantics.md)
-- A deployment, Threads OAuth bootstrap, manual CI setup, or server credential recovery: [references/server.md](references/server.md)
+- A deployment, Threads or Mastodon OAuth bootstrap, manual CI setup, or server credential recovery: [references/server.md](references/server.md)
 
 Choose the branch from the requested surface. Read the server reference only
 when the user wants a self-hosted/Cloudflare deployment or publication through

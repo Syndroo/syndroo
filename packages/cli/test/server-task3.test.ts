@@ -28,6 +28,7 @@ import {
   ThreadsCiError,
   type ThreadsCiSdk,
 } from "../src/server/threads-flow.js";
+import type { MastodonCiSdk } from "../src/server/mastodon-flow.js";
 
 // The version this package actually publishes, read from its own manifest so a
 // stale literal cannot pin the fixture to a previous release. Read independently
@@ -271,6 +272,21 @@ describe("server command surface", () => {
     expect(output.stdout()).toContain("Usage: syndroo server connect threads");
     expect(output.stdout()).toContain("--request-id <id>");
     expect(output.stderr()).toBe("");
+  });
+
+  it("renders Mastodon server connect help", async () => {
+    const root = await temporaryRoot();
+    const output = capture(root);
+
+    const exit = await run(
+      ["server", "connect", "mastodon", "--help"],
+      output.io,
+    );
+
+    expect(exit).toBe(0);
+    expect(output.stdout()).toContain("Usage: syndroo server connect mastodon");
+    expect(output.stdout()).toContain("--instance <url>");
+    expect(output.stdout()).toContain("--client-secret-stdin");
   });
 
   it("keeps existing local command help behavior", async () => {
@@ -920,6 +936,184 @@ describe("server connect threads", () => {
       requestId: "task3:replacement",
     });
     expect(await loadThreadsConnectDraft(stateRoot, PROJECT_ID)).toBeNull();
+  });
+});
+
+describe("server connect mastodon", () => {
+  const MASTODON_INSTANCE = "https://mastodon.example";
+  const MASTODON_CLIENT_SECRET = "mastodon-client-secret-canary";
+
+  function mastodonClient(
+    requests: Array<Record<string, any>>,
+    connectionId = "conn_mastodon_fixture",
+  ): MastodonCiSdk {
+    return {
+      async connect(request) {
+        requests.push(request as Record<string, any>);
+        if (request.type === "start") {
+          return {
+            status: "action_required",
+            connectSessionId: "cs_mastodon",
+            stepRevision: 0,
+            action: {
+              type: "open_url",
+              url: "https://mastodon.example/oauth/authorize?fixture=1",
+            },
+            expiresAt: "2026-11-02T00:10:00.000Z",
+          } as never;
+        }
+        return {
+          status: "done",
+          connection: {
+            connectionId,
+            presentation: { accountName: "fixture" },
+          },
+        } as never;
+      },
+    };
+  }
+
+  it("requires the configured origin to match the verified deployment", async () => {
+    const root = await temporaryRoot();
+    const project = await writeProject(root);
+    const stateRoot = await seedDeployment(root, project, "https://other.example");
+    const factory = vi.fn();
+    const streams = capture(project);
+
+    const exit = await run(
+      [
+        "server",
+        "--project",
+        project,
+        "connect",
+        "mastodon",
+        "--instance",
+        MASTODON_INSTANCE,
+        "--json",
+      ],
+      streams.io,
+      {},
+      { stateRoot, mastodonClientFactory: factory },
+    );
+
+    expect(exit).not.toBe(0);
+    expect(factory).not.toHaveBeenCalled();
+    expect(oneEnvelope(streams.stdout())).toMatchObject({
+      operation: "server",
+      ok: false,
+      error: { code: "SERVER_MASTODON_DEPLOYMENT_MISMATCH" },
+    });
+  });
+
+  it("registers dynamically and persists only the verified connection", async () => {
+    const root = await temporaryRoot();
+    const project = await writeProject(root);
+    const stateRoot = await seedDeployment(root, project);
+    const seen: Array<{ origin: string; token: string }> = [];
+    const requests: Array<Record<string, any>> = [];
+    const client = mastodonClient(requests);
+    const factory = (origin: string, token: string): MastodonCiSdk => {
+      seen.push({ origin, token });
+      return client;
+    };
+    const streams = capture(project);
+
+    const exit = await run(
+      [
+        "server",
+        "--project",
+        project,
+        "connect",
+        "mastodon",
+        "--instance",
+        MASTODON_INSTANCE,
+        "--request-id",
+        "task3:mastodon",
+        "--json",
+      ],
+      streams.io,
+      {},
+      {
+        stateRoot,
+        mastodonClientFactory: factory,
+        now: () => Date.parse("2026-11-02T00:00:00.000Z"),
+      },
+    );
+
+    expect(exit).toBe(0);
+    expect(seen).toEqual([{ origin: ORIGIN, token: ADMIN }]);
+    expect(oneEnvelope(streams.stdout())).toMatchObject({
+      operation: "server",
+      ok: true,
+      result: {
+        subcommand: "connect",
+        provider: "mastodon",
+        status: "connected",
+        connectionId: "conn_mastodon_fixture",
+        callbackUrl: `${ORIGIN}/oauth/callback/mastodon`,
+        instance: MASTODON_INSTANCE,
+      },
+    });
+    const start = requests.find((request) => request["type"] === "start");
+    expect(start?.["options"]).toEqual({
+      instance: MASTODON_INSTANCE,
+      redirectUri: `${ORIGIN}/oauth/callback/mastodon`,
+      scopes: ["read:accounts", "write:statuses"],
+    });
+    expect(streams.stderr()).toContain(
+      "https://mastodon.example/oauth/authorize?fixture=1",
+    );
+    const config = await fs.readFile(path.join(project, "syndroo.config.jsonc"), "utf8");
+    expect(config).toContain('"mastodon"');
+    expect(config).toContain('"instance": "https://mastodon.example"');
+    expect(config).toContain('"connectionId": "conn_mastodon_fixture"');
+  });
+
+  it("passes a pre-registered client pair from stdin without persisting the secret", async () => {
+    const root = await temporaryRoot();
+    const project = await writeProject(root);
+    const stateRoot = await seedDeployment(root, project);
+    const requests: Array<Record<string, any>> = [];
+    const client = mastodonClient(requests, "conn_mastodon_preregistered");
+    const streams = capture(project, {}, `${MASTODON_CLIENT_SECRET}\n`);
+
+    const exit = await run(
+      [
+        "server",
+        "--project",
+        project,
+        "connect",
+        "mastodon",
+        "--instance",
+        MASTODON_INSTANCE,
+        "--client-id",
+        "mastodon-client",
+        "--client-secret-stdin",
+        "--request-id",
+        "task3:mastodon-pair",
+        "--json",
+      ],
+      streams.io,
+      {},
+      {
+        stateRoot,
+        mastodonClientFactory: () => client,
+        now: () => Date.parse("2026-11-02T00:00:00.000Z"),
+      },
+    );
+
+    expect(exit).toBe(0);
+    const start = requests.find((request) => request["type"] === "start");
+    expect(start?.["options"]).toMatchObject({
+      clientId: "mastodon-client",
+      clientSecret: MASTODON_CLIENT_SECRET,
+    });
+    const config = await fs.readFile(path.join(project, "syndroo.config.jsonc"), "utf8");
+    expect(config).toContain('"connectionId": "conn_mastodon_preregistered"');
+    expect(config).not.toContain(MASTODON_CLIENT_SECRET);
+    expect(`${streams.stdout()}${streams.stderr()}`).not.toContain(
+      MASTODON_CLIENT_SECRET,
+    );
   });
 });
 

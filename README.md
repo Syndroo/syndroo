@@ -303,10 +303,11 @@ Explicit recovery establishes a baseline only; ownership checks are unchanged an
 the command then deploys a new version under a fresh operation ID, which needs its
 own deployment authorization.
 
-Threads and CI are separate explicit steps:
+Threads, Mastodon and CI are separate explicit steps:
 
 ```bash
 syndroo server connect threads --app-id THREADS_APP_ID
+syndroo server connect mastodon --instance https://mastodon.social
 syndroo server ci setup github --repo OWNER/REPO --yes
 syndroo server publish threads \
   --input posts/hello.json --request-id RELEASE_001 --yes --json
@@ -424,9 +425,10 @@ unbuilt artifact is an assertion that has not been verified, never a pass.
 - LinkedIn publishing pins an API version constant (`LINKEDIN_VERSION`) and is
   awaiting re-verification against LinkedIn's currently supported versions.
 - Threads publishes in a single call with `auto_publish_text=true`.
-- Threads Worker OAuth, the `server` deployment workflow, and manual CI setup are
-  fixture-tested; they have not been deployed or run against a real Threads
-  account. Automatic token refresh and key rotation are not implemented. See
+- Threads and Mastodon Worker OAuth, the `server` deployment workflow, and
+  manual CI setup are fixture-tested; they have not been deployed or run
+  against a real Threads or Mastodon account. Automatic token refresh and key
+  rotation are not implemented. See
   [docs/threads-ci.md](docs/threads-ci.md) for the scoped Worker and CI setup.
 - A freshly deployed Cloudflare Worker has no tables: `status` fails until the
   first `connect` initializes storage. That is expected first-run behaviour.

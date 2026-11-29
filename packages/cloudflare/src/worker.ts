@@ -36,7 +36,7 @@ function oauthConfig(env: WorkerEnv): NormalizedOAuthConfig | null {
   if (env.PUBLIC_ORIGIN === undefined) return null;
   const config = normalizeOAuthConfig({
     publicOrigin: env.PUBLIC_ORIGIN,
-    providers: ['threads'],
+    providers: ['threads', 'mastodon'],
   });
   if (!config || env.PUBLIC_ORIGIN !== config.publicOrigin
     || new URL(config.publicOrigin).protocol !== 'https:') {
