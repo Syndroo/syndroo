@@ -6,6 +6,7 @@ import { createServer as createTcpServer } from "node:net";
 import type * as T from "@syndroo/core";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { CREDENTIAL_ENV } from "../../src/commands/connect.js";
 import {
   parseEnvelope,
   runCli,
@@ -550,5 +551,265 @@ describe("local OAuth callback loop", () => {
     expect(onStdin.exit).toBe(0);
     expect(parseEnvelope(onStdin)["result"].status).toBe("done");
     expect(`${onStdin.stdout}${onStdin.stderr}`).not.toContain(CODE);
+  });
+});
+
+/**
+ * The token-import entrance, driven the way Mastodon's is: a machine `--input`
+ * start whose provider answers `open_url`, paired with an explicit credential
+ * source. The fake provider below models exactly that shape — an OAuth start
+ * that a credentials resume can also complete — so the CLI wiring is exercised
+ * without a network.
+ */
+
+const TOKEN_ACCOUNT: T.AccountIdentity = {
+  provider: "tokenfake",
+  accountId: "acct_tokenfake",
+  origin: "https://token.example",
+};
+const TOKEN_IMPLEMENTATION: T.Implementation = {
+  provider: "tokenfake",
+  packageName: "@syndroo/provider-tokenfake",
+  version: VERSION,
+  apiVersion: 1,
+  artifactFingerprint: "e".repeat(64),
+  schemaFingerprint: "f".repeat(64),
+};
+const TOKEN_CANARY = "fixture-token-canary";
+const TOKEN_SECRET = "token-fixture-secret";
+
+/** A fake provider whose OAuth start a credentials resume can also complete. */
+function tokenImportProvider(): T.ProviderPlugin {
+  return {
+    manifest: {
+      id: "tokenfake",
+      name: "Token Fake",
+      version: VERSION,
+      apiVersion: 1,
+      declaredCapabilities: ["text"],
+      egress: { fixedOrigins: ["https://token.example"] },
+      schemas: {
+        connectOptions: {
+          type: "object",
+          additionalProperties: false,
+          required: ["redirectUri"],
+          properties: { redirectUri: { type: "string", minLength: 1 } },
+        },
+        credentialInput: {
+          type: "object",
+          additionalProperties: false,
+          required: ["canary"],
+          properties: { canary: { type: "string", minLength: 1 } },
+        },
+        content: { type: "object", additionalProperties: false, properties: { text: { type: "string" } } },
+        publishOptions: { type: "object", additionalProperties: false },
+      },
+    },
+    connect: {
+      async run(input: T.ProviderConnectInput, context: T.ProviderContext): Promise<T.ProviderConnectResult> {
+        if (input.type === "start") {
+          const state = context.oauth?.state;
+          const redirectUri = context.oauth?.redirectUri;
+
+          if (state === undefined || redirectUri === undefined) {
+            throw new Error("the connect step was not armed with OAuth material");
+          }
+
+          const url =
+            `https://authorize.test/oauth/authorize?client_id=tokenfake&redirect_uri=${encodeURIComponent(redirectUri)}` +
+            `&state=${encodeURIComponent(state)}`;
+
+          return {
+            status: "action_required",
+            action: { type: "open_url", url },
+            privateState: { state, redirectUri },
+          };
+        }
+
+        if (input.input.type === "credentials") {
+          if (input.input.credentials["canary"] !== TOKEN_CANARY) {
+            throw new Error("the supplied token was rejected");
+          }
+
+          return {
+            status: "done",
+            credentials: { accessToken: TOKEN_SECRET },
+            identity: {
+              account: TOKEN_ACCOUNT,
+              evidence: [
+                { capability: "identity", value: "supported", source: "token.example", verifiedAt: context.now },
+              ],
+            },
+          };
+        }
+
+        throw new Error("this provider completes by token import, not by callback");
+      },
+      async verify(_credentials: T.JsonObject, context: T.ProviderContext): Promise<T.VerifiedIdentity> {
+        return {
+          account: TOKEN_ACCOUNT,
+          evidence: [
+            { capability: "identity", value: "supported", source: "token.example", verifiedAt: context.now },
+          ],
+        };
+      },
+    },
+    freeze(input: T.FreezeInput): T.FrozenProviderPayload {
+      return {
+        payloadVersion: 1,
+        payload: {},
+        effectiveContent: { text: input.content.text ?? "" },
+        effectiveOptions: {},
+        preview: { content: { text: input.content.text ?? "" }, fields: [] },
+      };
+    },
+    async publish(): Promise<T.ProviderWriteOutcome> {
+      return { status: "succeeded" };
+    },
+  };
+}
+
+function tokenRegistry(plugin: T.ProviderPlugin): T.ProviderRegistry {
+  const view: T.ProviderView = {
+    provider: "tokenfake",
+    availability: "available",
+    provenance: "third_party",
+    implementation: TOKEN_IMPLEMENTATION,
+    manifest: plugin.manifest,
+  };
+
+  return {
+    async describe(provider) {
+      return provider === "tokenfake"
+        ? structuredClone(view)
+        : { provider, availability: "unavailable", provenance: "third_party" };
+    },
+    async list() {
+      const { manifest: _manifest, ...rest } = view;
+
+      return [rest];
+    },
+    async load(provider) {
+      if (provider !== "tokenfake") {
+        throw new Error("PROVIDER_UNAVAILABLE");
+      }
+
+      return {
+        plugin,
+        implementation: TOKEN_IMPLEMENTATION,
+        validators: {
+          connectOptions: (value) => typeof (value as Record<string, unknown>)["redirectUri"] === "string",
+          credentialInput: (value) => typeof (value as Record<string, unknown>)["canary"] === "string",
+          content: () => true,
+          publishOptions: () => true,
+        },
+      };
+    },
+  };
+}
+
+type TokenArrangement = {
+  readonly box: Sandbox;
+  readonly callbackPort: number;
+  readonly run: (argv: readonly string[], stdin?: string) => Promise<RunResult>;
+};
+
+async function arrangeTokenImport(): Promise<TokenArrangement> {
+  const box = await sandbox("syndroo-cli-token-");
+
+  boxes.push(box);
+
+  const callbackPort = await freePort();
+  const overrides = {
+    providers: tokenRegistry(tokenImportProvider()),
+    transport,
+    oauth: { providers: ["tokenfake"], loopbackPort: callbackPort },
+  };
+
+  box.env[CREDENTIAL_ENV] = JSON.stringify({ canary: TOKEN_CANARY });
+
+  return {
+    box,
+    callbackPort,
+    run: (argv, stdin) =>
+      runCli(argv, {
+        env: box.env,
+        cwd: box.root,
+        overrides,
+        ...(stdin === undefined ? {} : { stdin }),
+      }),
+  };
+}
+
+function tokenStartDocument(callbackPort: number): string {
+  return JSON.stringify({
+    type: "start",
+    provider: "tokenfake",
+    options: { redirectUri: `http://127.0.0.1:${callbackPort}/oauth/callback/tokenfake` },
+  });
+}
+
+describe("credential import paired with a machine start", () => {
+  it("completes the start from the credential source, without a callback", async () => {
+    const arrangement = await arrangeTokenImport();
+
+    const result = await arrangement.run(
+      ["connect", "--input", "-", "--from-env", "--json"],
+      tokenStartDocument(arrangement.callbackPort),
+    );
+    const envelope = parseEnvelope(result);
+
+    expect(result.exit).toBe(0);
+    expect(envelope["result"].status).toBe("done");
+    expect(envelope["result"].connection.account).toEqual(TOKEN_ACCOUNT);
+    expect(`${result.stdout}${result.stderr}`).not.toContain(TOKEN_CANARY);
+    expect(`${result.stdout}${result.stderr}`).not.toContain(TOKEN_SECRET);
+
+    const connections = await arrangement.run(["status", "--connections", "--json"]);
+
+    expect(parseEnvelope(connections)["result"].connections).toHaveLength(1);
+  });
+
+  it("leaves the same start pending when no credential source is paired", async () => {
+    const arrangement = await arrangeTokenImport();
+
+    const result = await arrangement.run(
+      ["connect", "--input", "-", "--json"],
+      tokenStartDocument(arrangement.callbackPort),
+    );
+    const envelope = parseEnvelope(result);
+
+    expect(result.exit).toBe(0);
+    expect(envelope["result"].status).toBe("action_required");
+    expect(envelope["result"].action.type).toBe("open_url");
+
+    const connections = await arrangement.run(["status", "--connections", "--json"]);
+
+    expect(parseEnvelope(connections)["result"].connections).toHaveLength(0);
+  });
+
+  it("refuses a credential source next to a resume document", async () => {
+    const arrangement = await arrangeTokenImport();
+    const started = await arrangement.run(
+      ["connect", "--input", "-", "--json"],
+      tokenStartDocument(arrangement.callbackPort),
+    );
+    const pending = parseEnvelope(started);
+
+    const refused = await arrangement.run(
+      ["connect", "--input", "-", "--from-env", "--json"],
+      JSON.stringify({
+        type: "resume",
+        connectSessionId: pending["result"].connectSessionId,
+        stepRevision: pending["result"].stepRevision,
+        input: { type: "credentials", credentials: { canary: TOKEN_CANARY } },
+      }),
+    );
+    const envelope = parseEnvelope(refused);
+
+    expect(refused.exit).toBe(2);
+    expect(envelope["ok"]).toBe(false);
+    expect(envelope["error"].code).toBe("USAGE");
+    expect(`${refused.stdout}${refused.stderr}`).not.toContain(TOKEN_CANARY);
   });
 });

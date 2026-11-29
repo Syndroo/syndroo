@@ -162,10 +162,14 @@ SYNDROO_CREDENTIALS='{"identifier":"you.bsky.social","password":"APP_PASSWORD"}'
 `--from-env` reads `SYNDROO_CREDENTIALS` and nothing else. The credential object
 uses the provider's own field names: Bluesky `identifier` + `password`, DEV.to
 `apiKey`, LinkedIn `client_id` + `client_secret`, Threads `client_id` +
-`client_secret`, Mastodon an empty object. LinkedIn, Threads and Mastodon then
+`client_secret`, Mastodon `instance` + `accessToken`. LinkedIn, Threads and Mastodon then
 need OAuth connect options (`redirectUri`, and `instance`/`scopes` for Mastodon),
 so they are started with a whole `ConnectRequest`; see
 [docs/cli-manual.md](docs/cli-manual.md#getting-credentials-per-platform).
+Mastodon's credential object is an access token the instance issued on its
+Development settings page: paired with that `--input` start, it completes the
+connection without the browser callback, and it is verified remotely before
+it is stored.
 Credentials are imported once; later calls read the Core credential store, never
 the original environment variable or file.
 

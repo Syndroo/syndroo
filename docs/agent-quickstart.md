@@ -268,9 +268,12 @@ automatic token refresh. LinkedIn, Threads and Mastodon connect through an
 OAuth `open_url` step that needs connect options and a browser callback; the
 local CLI completes that callback itself, either by binding the loopback
 redirect `--redirect-uri` registers or by reading the redirected URL from
-standard input with `--callback-url -`. No live account has been connected, so
-the platform side of those three flows stays unverified. Bluesky and DEV.to
-connect with credentials only.
+standard input with `--callback-url -`. Mastodon alternatively imports an
+access token the instance issued on its Development settings page, paired
+with the same machine start (`connect --input - --from-env`): no browser on
+that path, and the token is verified remotely before it is stored. No live
+account has been connected, so the platform side of those flows stays
+unverified. Bluesky and DEV.to connect with credentials only.
 
 See [cli-manual.md](cli-manual.md) for the full command and envelope reference,
 and the packaged `references/cli.md` and `references/delivery-semantics.md` for

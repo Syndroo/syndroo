@@ -64,7 +64,10 @@ usage error: the default flag is set with
 `syndroo connect --update <connectionId> --default`.
 
 `--from-env` and `--credential-file` are mutually exclusive. A `resume` request
-is only accepted from stdin. On a terminal a credential step is prompted field by
+is only accepted from stdin. Either source may accompany an `--input` start
+for a provider whose session completes by credential import (Mastodon's
+access token); next to any other `--input` document it is a usage error. On a
+terminal a credential step is prompted field by
 field; secret fields are read with echo disabled. Without a terminal, or with
 `--json`, the command returns `action_required` and exits `0`.
 
@@ -240,11 +243,19 @@ the state root and is reported by `status --fetch`.
 | `devto` | `apiKey` |
 | `linkedin` | `client_id`, `client_secret` |
 | `threads` | `client_id`, `client_secret` |
-| `mastodon` | `{}` (empty) |
+| `mastodon` | `instance`, `accessToken` |
 
 `--from-env` reads one variable, `SYNDROO_CREDENTIALS`, holding a strict-JSON
 object of those fields. `--credential-file` reads the same object from a file.
 Sources are never mixed or guessed.
+
+Mastodon's fields import an access token the instance issued on its
+Development settings page (*Preferences → Development → New application*).
+Pair the credential source with the machine start —
+`connect --input - --from-env` with a `start` document carrying `instance`,
+`scopes` and `redirectUri` — and the session completes without a browser; the
+token is verified remotely before it is stored. The positional
+`connect mastodon` form cannot start a connection, with or without a source.
 
 ## JSON output
 

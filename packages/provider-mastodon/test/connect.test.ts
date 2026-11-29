@@ -265,15 +265,15 @@ describe("mastodon connect: step two", () => {
     expect(scripted.calls).toHaveLength(0);
   });
 
-  it("asks for the callback again when resumed with credentials, without I/O", async () => {
+  it("asks for the callback again when resumed with an input it does not model, without I/O", async () => {
     const { result } = await startSession();
     const scripted = scriptedTransport([]);
     const resumed = await plugin.connect.run(
       {
         type: "resume",
         privateState: result.privateState,
-        input: { type: "credentials", credentials: { nothing: "here" } },
-      },
+        input: { type: "callback_complete" },
+      } as unknown as ProviderConnectInput,
       contextFor(scripted.transport),
     );
     expect(resumed).toEqual({
@@ -291,6 +291,113 @@ describe("mastodon connect: step two", () => {
     );
     expect(error.code).toBe("oauth_material_invalid");
     expect(scripted.calls).toHaveLength(0);
+  });
+});
+
+describe("mastodon connect: token import", () => {
+  /** Resume a started session with an instance-issued access token. */
+  function tokenInput(
+    privateState: JsonObject,
+    credentials: JsonObject = { instance: TEST_INSTANCE, accessToken: TOKEN_CANARY },
+  ): ProviderConnectInput {
+    return { type: "resume", privateState, input: { type: "credentials", credentials } };
+  }
+
+  it("verifies the token remotely and finishes with the OAuth bundle shape", async () => {
+    const { result } = await startSession();
+    const scripted = scriptedTransport([
+      response(200, verifyBody()),
+      response(200, instanceLimitBody()),
+    ]);
+
+    const done = await plugin.connect.run(tokenInput(result.privateState), contextFor(scripted.transport));
+    expect(done.status).toBe("done");
+    if (done.status !== "done") {
+      throw new Error("expected connect to finish");
+    }
+
+    // The stored bundle is byte-for-byte the shape the OAuth flow persists.
+    expect(done.credentials).toEqual({ instance: TEST_INSTANCE, accessToken: TOKEN_CANARY });
+    expect(done.identity.account).toEqual({
+      provider: "mastodon",
+      accountId: ACCOUNT_ID,
+      origin: TEST_INSTANCE,
+    });
+    expect(done.identity.evidence[0]).toMatchObject({ capability: "identity", value: "supported" });
+
+    // Exactly two calls: verify the token, then read the instance limit. No
+    // app registration and no token exchange happen on this path.
+    expect(scripted.calls).toHaveLength(2);
+    const verify = scripted.calls[0]!;
+    expect(verify.url).toBe(`${TEST_INSTANCE}${VERIFY_CREDENTIALS_PATH}`);
+    expect(verify.method).toBe("GET");
+    expect(verify.headers.authorization).toBe(`Bearer ${TOKEN_CANARY}`);
+    expect(scripted.calls[1]!.url).toBe(`${TEST_INSTANCE}${INSTANCE_PATH}`);
+
+    expect(containsCanary(done.identity)).toBe(false);
+    expect(containsCanary(done.credentials)).toBe(true); // the bundle is the secret store
+  });
+
+  it("normalizes the supplied instance to its origin before verifying", async () => {
+    const scripted = scriptedTransport([
+      response(200, verifyBody()),
+      response(200, instanceLimitBody()),
+    ]);
+
+    const done = await plugin.connect.run(
+      tokenInput({}, { instance: `${TEST_INSTANCE}/`, accessToken: TOKEN_CANARY }),
+      contextFor(scripted.transport),
+    );
+    expect(done.status).toBe("done");
+    if (done.status !== "done") {
+      throw new Error("expected connect to finish");
+    }
+    expect(done.credentials).toEqual({ instance: TEST_INSTANCE, accessToken: TOKEN_CANARY });
+    expect(scripted.calls[0]!.url).toBe(`${TEST_INSTANCE}${VERIFY_CREDENTIALS_PATH}`);
+  });
+
+  it("rejects a token the instance refuses and stores nothing", async () => {
+    const scripted = scriptedTransport([response(401, { error: "The access token is invalid" })]);
+    const error = await errorFrom(
+      plugin.connect.run(tokenInput({}), contextFor(scripted.transport)),
+    );
+    expect(error.code).toBe("credential_rejected");
+    // The verify call is the only I/O: the failure stops the import there.
+    expect(scripted.calls).toHaveLength(1);
+    expect(scripted.calls[0]!.url).toBe(`${TEST_INSTANCE}${VERIFY_CREDENTIALS_PATH}`);
+  });
+
+  it("fails closed on a malformed instance or missing fields before any I/O", async () => {
+    const cases: readonly JsonObject[] = [
+      { instance: "http://insecure.test", accessToken: TOKEN_CANARY },
+      { instance: "mastodon.test", accessToken: TOKEN_CANARY },
+      { instance: TEST_INSTANCE },
+      { accessToken: TOKEN_CANARY },
+      { nothing: "here" },
+      {},
+    ];
+    for (const credentials of cases) {
+      const scripted = scriptedTransport([]);
+      const error = await errorFrom(
+        plugin.connect.run(tokenInput({}, credentials), contextFor(scripted.transport)),
+      );
+      expect(error.name).toBe("MastodonProviderError");
+      expect(scripted.calls).toHaveLength(0);
+    }
+  });
+
+  it("never lets the imported token reach an error while the request carries it", async () => {
+    const scripted = scriptedTransport([
+      response(401, { error: "Invalid token", message: TOKEN_CANARY }),
+    ]);
+    const error = await errorFrom(
+      plugin.connect.run(tokenInput({}), contextFor(scripted.transport)),
+    );
+
+    expect(error.code).toBe("credential_rejected");
+    expect(error.message).not.toContain(TOKEN_CANARY);
+    expect(error.stack ?? "").not.toContain(TOKEN_CANARY);
+    expect(scripted.calls[0]!.headers.authorization).toBe(`Bearer ${TOKEN_CANARY}`);
   });
 });
 

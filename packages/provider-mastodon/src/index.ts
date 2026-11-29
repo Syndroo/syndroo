@@ -13,6 +13,11 @@
  *   the upstream docs require for native clients: app registration, an
  *   authorization action, then a callback exchange. The client secret and the
  *   PKCE verifier never leave the connect session's secret private state;
+ * - a connect session can instead be completed by importing an access token
+ *   the instance itself issued on its Development settings page (the
+ *   platform's own token path). The token is verified remotely before
+ *   anything is stored, and the stored bundle is the same
+ *   `{ instance, accessToken }` the OAuth flow ends with;
  * - the character limit is per instance. It is read from `/api/v2/instance`
  *   during connect/verify and enforced at freeze; it is never hardcoded, and an
  *   unreadable limit fails closed instead of assuming a default;
@@ -768,9 +773,15 @@ async function runConnect(
     return { status: "action_required", action, privateState };
   }
 
+  if (input.input.type === "credentials") {
+    // The second entrance: import an access token the instance issued. The
+    // OAuth material in the private state is not needed on this path.
+    return connectWithToken(input.input.credentials, context);
+  }
+
   if (input.input.type !== "callback") {
-    // A credentials resume carries nothing this flow needs; ask for the
-    // authorization action again rather than inventing a token import.
+    // A resume this flow does not model: ask for the authorization action
+    // again rather than guessing at its meaning.
     return { status: "action_required", action: CREDENTIALLESS_ACTION, privateState: input.privateState };
   }
 
@@ -811,16 +822,55 @@ async function runConnect(
     },
     context,
   );
-  const verified = await verifyToken(material.instance, accessToken, context);
-  await loadInstanceLimit(material.instance, context);
+  return finishConnect(material.instance, accessToken, context);
+}
+
+/**
+ * The shared completion of both connect paths: verify the token against the
+ * instance, learn the instance limit, and return the bundle Core persists —
+ * the instance binding and the access token, which never leaves the secret
+ * store. A token the instance rejects fails here, before anything is stored.
+ */
+async function finishConnect(
+  instance: string,
+  accessToken: string,
+  context: ProviderContext,
+): Promise<ProviderConnectResult> {
+  const verified = await verifyToken(instance, accessToken, context);
+  await loadInstanceLimit(instance, context);
 
   return {
     status: "done",
-    // The bundle Core persists: the instance binding and the access token. It
-    // never leaves the secret store.
-    credentials: { instance: material.instance, accessToken },
-    identity: identityFor(verified, material.instance, context.now),
+    credentials: { instance, accessToken },
+    identity: identityFor(verified, instance, context.now),
   };
+}
+
+/**
+ * Complete a connect session by importing an access token.
+ *
+ * The token is one the instance itself issued on its Development settings
+ * page ("Preferences → Development → New application" shows an access token
+ * next to the client credentials), so importing it follows the platform's own
+ * credential path rather than inventing one. The instance is normalized with
+ * the same rule the OAuth flow applies, and `finishConnect` verifies the
+ * token remotely before Core stores anything: a rejected token fails closed
+ * and no connection is created.
+ */
+async function connectWithToken(
+  credentials: JsonObject,
+  context: ProviderContext,
+): Promise<ProviderConnectResult> {
+  const rawInstance = readString(credentials, "instance");
+  const accessToken = readString(credentials, "accessToken");
+  if (rawInstance === undefined || accessToken === undefined) {
+    throw new MastodonProviderError("input_invalid", CONNECT_INPUT_MISSING_MESSAGE);
+  }
+  const instance = instanceOrigin(rawInstance);
+  if (instance === undefined) {
+    throw new MastodonProviderError("instance_invalid", INSTANCE_INVALID_MESSAGE);
+  }
+  return finishConnect(instance, accessToken, context);
 }
 
 const CREDENTIALLESS_ACTION: ConnectAction = Object.freeze({ type: "wait_for_callback" });
@@ -943,6 +993,11 @@ async function publishStatus(input: ProviderPublishInput): Promise<ProviderWrite
  * already-registered client. Scope names are supplied by the caller; this
  * provider does not invent them, and the server rejects ones it does not know.
  *
+ * `credentialInput` is the token-import entrance: the instance host plus an
+ * access token the instance issued on its Development settings page. Both
+ * fields are required and unknown keys are rejected, exactly as strictly as
+ * the OAuth options.
+ *
  * `publishOptions` is the single status field this first version supports
  * beyond the text. Visibility is required rather than defaulted, because the
  * instance/account default is not knowable here and the preview must show the
@@ -969,7 +1024,15 @@ const manifest: ProviderManifest = {
         clientSecret: { type: "string", minLength: 1 },
       },
     },
-    credentialInput: { type: "object", additionalProperties: false },
+    credentialInput: {
+      type: "object",
+      additionalProperties: false,
+      required: ["instance", "accessToken"],
+      properties: {
+        instance: { type: "string", minLength: 1, pattern: "^https://[^\\s]+$" },
+        accessToken: { type: "string", minLength: 1 },
+      },
+    },
     content: {
       type: "object",
       additionalProperties: false,

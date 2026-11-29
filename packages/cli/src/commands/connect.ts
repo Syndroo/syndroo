@@ -75,6 +75,13 @@ const MAX_CALLBACK_BYTES = 8_192;
  * the redirect (loopback by default), a loopback redirect is received by a
  * listener this process binds, and any other redirect is completed with the URL
  * the browser landed on, taken from `--callback-url` or the pasted/stdin line.
+ *
+ * One exception: `--from-env` or `--credential-file` may accompany an `--input`
+ * start for such a provider. When the provider accepts the supplied credentials
+ * as a resume input — Mastodon's instance-issued access token is the current
+ * case — the session completes by credential import and no callback is awaited.
+ * The positional form keeps its narrower contract: there, a credential source
+ * only ever completes a `credential_input` step the provider itself raises.
  */
 export async function runConnect(
   ctx: CommandContext,
@@ -255,6 +262,10 @@ async function driveCredentials(
  *
  * Each action the adapter can answer is answered and the step resumed, so one
  * invocation spans "credentials -> authorize URL -> callback -> connection".
+ * A credential source paired with a machine `--input` start may instead
+ * complete the session at the authorization step, for a provider that imports
+ * credentials (a Mastodon access token); no pairing, no import — the callback
+ * is awaited.
  * An action nobody answered stops the loop with `action_required`, which is
  * reported unchanged and exits 0: the CLI never claims a connection it did not
  * make, and never connects without a verified callback.
@@ -267,8 +278,13 @@ async function driveConnect(
   draft: ArmedDraft,
   target: RedirectTarget,
   options: ConnectOptions,
+  credentialImport = false,
 ): Promise<ConnectResult> {
   let current = await recordWhenOpenUrl(ctx, draft, first);
+  // Credentials are consumed at most once per session: a provider that asked
+  // for them as a step (an OAuth app's client pair) must not be handed the
+  // same object again at the authorization step.
+  let credentialsUsed = false;
 
   for (let step = 0; step < MAX_CONNECT_STEPS; step += 1) {
     if (current.status === "done" || current.action.type === "wait_for_callback") {
@@ -282,6 +298,33 @@ async function driveConnect(
         return current;
       }
 
+      credentialsUsed = true;
+      current = await recordWhenOpenUrl(
+        ctx,
+        draft,
+        await resumeStep(ctx, journal, provider, current, { type: "credentials", credentials }),
+      );
+      continue;
+    }
+
+    if (
+      current.action.type === "open_url" &&
+      credentialImport &&
+      !credentialsUsed &&
+      (options.fromEnv === true || options.credentialFile !== undefined)
+    ) {
+      // A machine `--input` start paired with an explicit credential source,
+      // for a provider whose session can complete by importing it (Mastodon's
+      // access token): resume with the credentials instead of awaiting a
+      // callback. The positional form never takes this branch — there a
+      // credential source completes only a `credential_input` step.
+      const credentials = await resolveCredentials(ctx, options, []);
+
+      if (credentials === undefined) {
+        return current;
+      }
+
+      credentialsUsed = true;
       current = await recordWhenOpenUrl(
         ctx,
         draft,
@@ -764,9 +807,13 @@ async function connectFromInput(
   provider: string | undefined,
   options: ConnectOptions,
 ): Promise<number> {
-  rejectExtra(options, ["input"]);
+  rejectExtra(options, ["input", "fromEnv", "credentialFile"]);
 
   if (provider !== undefined) {
+    throw usageError("USAGE");
+  }
+
+  if (options.fromEnv === true && options.credentialFile !== undefined) {
     throw usageError("USAGE");
   }
 
@@ -781,12 +828,19 @@ async function connectFromInput(
 
   const oauth = ctx.runtime().oauth;
   const start = request.type === "start" ? oauthRequestStart(ctx, oauth, request) : undefined;
+
+  // A credential source completes a start; it has no meaning next to a
+  // resume, update or disconnect document, which carries its own input.
+  if ((options.fromEnv === true || options.credentialFile !== undefined) && start === undefined) {
+    throw usageError("USAGE");
+  }
+
   const first = await requestConnect(ctx, journal, request, { kind: request.type, targets: [] });
 
   const result =
     start === undefined
       ? first
-      : await driveConnect(ctx, journal, start.provider, first, start.draft, start.target, {});
+      : await driveConnect(ctx, journal, start.provider, first, start.draft, start.target, options, true);
 
   ctx.report("connect", result, renderConnect(result, { color: ctx.color }));
 
