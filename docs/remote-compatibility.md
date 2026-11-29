@@ -15,8 +15,8 @@ Two runtimes implement it:
 Status: neither has been deployed from this tree, and the first-run behaviour
 below has not been exercised against a real account. The SDK and Worker package
 READMEs under `packages/` still describe the pre-v1 `posts` surface and are not
-accurate for v1; the authoritative contract is this page. Threads Worker OAuth
-and the `server` command family are fixture-tested in this tree. The optional
+accurate for v1; the authoritative contract is this page. Threads and Mastodon
+Worker OAuth and the `server` command family are fixture-tested in this tree. The optional
 scoped CI authentication policy is defined below; the integration is not
 live-validated. The user-owned setup and publication flow is documented in
 [threads-ci.md](threads-ci.md).
@@ -42,7 +42,7 @@ Configuration ownership is deliberate:
 
 | File | State | Owner |
 | --- | --- | --- |
-| `syndroo.config.jsonc` | tracked | Application version, project ID, scope, confirmed origin, Threads reference |
+| `syndroo.config.jsonc` | tracked | Application version, project ID, scope, confirmed origin, Threads and Mastodon connection references |
 | `wrangler.jsonc` | tracked | Worker, D1, queues, cron, platform flags and owned vars |
 | `wrangler.effective.jsonc` | ignored/generated | Verified deployment bindings and resource IDs |
 | `.syndroo/` | ignored/private | Initialization recovery metadata |
@@ -102,12 +102,20 @@ admitted without a deployment bearer, but it requires verified OAuth state and
 binding rather than relying on reachability.
 
 For the Worker, the optional `PUBLIC_ORIGIN` binding enables OAuth for Threads
-only. Its value must use the exact URL-serialized HTTPS origin form
+and Mastodon. Its value must use the exact URL-serialized HTTPS origin form
 (`https://host[:port]`) with no trailing slash, credentials, query, fragment,
-or path. The callback is then exactly
-`${PUBLIC_ORIGIN}/oauth/callback/threads`. The Worker does not infer this origin
-from forwarding headers. With `PUBLIC_ORIGIN` absent, this integration remains
-disabled and the other Worker bindings keep their existing behaviour.
+or path. The callbacks are then exactly
+`${PUBLIC_ORIGIN}/oauth/callback/threads` and
+`${PUBLIC_ORIGIN}/oauth/callback/mastodon`. The Worker does not infer this
+origin from forwarding headers. With `PUBLIC_ORIGIN` absent, this integration
+remains disabled and the other Worker bindings keep their existing behaviour.
+
+Mastodon connections are created against the deployed Worker with
+`syndroo server connect mastodon --instance <url>`. There is no
+deployment-level Mastodon app secret: the provider registers an app with the
+instance dynamically during connect, unless the user supplies a pre-registered
+client pair to the command. Local connections are unaffected; the local CLI
+loopback adapter still completes OAuth for LinkedIn, Threads and Mastodon.
 
 ### Authentication roles
 
@@ -280,7 +288,7 @@ request time:
 | `SECRET_KEY`, `RUNTIME_KEY` | Key material for the encrypted secret store and digests. |
 | `SCOPE` | Deployment scope, `[A-Za-z0-9._:-]{1,128}`. |
 | `PUBLIC_FETCH_STRICT` | Must be the exact string `enabled`. |
-| `PUBLIC_ORIGIN` *(optional)* | Canonical HTTPS origin; enables only the Threads OAuth callback. |
+| `PUBLIC_ORIGIN` *(optional)* | Canonical HTTPS origin; enables the Threads and Mastodon OAuth callbacks. |
 | `CI_BEARER`, `CI_CONNECTION_ID` *(optional pair)* | Scoped Threads CI bearer and its one allowed connection; bearer must differ from `API_BEARER`. |
 
 All required bindings must be present and valid. A configured optional binding
@@ -348,6 +356,9 @@ own records.
   authentication, SQLite, D1 and Worker paths are covered by tests and fixtures.
 - Threads Worker OAuth and CI publication have not been run against a deployed
   Worker, a registered Meta app, or a real Threads account.
+- Mastodon Worker OAuth has not been run against a deployed Worker or a real
+  Mastodon instance; dynamic app registration and the callback flow are covered
+  by fixtures only.
 - Threads token refresh is not automated; an expired credential requires an
   explicit reconnect.
 - The SDK README and the Worker README in `packages/` describe the pre-v1

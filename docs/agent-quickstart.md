@@ -229,6 +229,14 @@ separate state and credentials.
    input, `THREADS_APP_SECRET`, or `--app-secret-stdin`; never argv or chat.
    Reuse the pending `--request-id` after uncertainty. Abandon it only with both
    `--restart` and a different explicit request ID.
+
+   For Mastodon, run `syndroo server connect mastodon --instance <url>`. The
+   callback is `https://<deployed-origin>/oauth/callback/mastodon`. By default
+   the provider registers an app (and that callback) with the instance during
+   connect, so no app secret is needed; a pre-registered pair uses
+   `--client-id <id>` with the secret from hidden input,
+   `MASTODON_CLIENT_SECRET`, or `--client-secret-stdin`. The same
+   `--request-id` / `--restart` rules apply.
 6. Continue to manual CI only when the user asks:
    `syndroo server ci setup github --repo OWNER/REPO --yes`. The command creates
    a local manual workflow and scoped GitHub environment without uploading admin
