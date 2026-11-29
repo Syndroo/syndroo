@@ -35,9 +35,26 @@ describe("mastodon provider contract", () => {
     expect(plugin.manifest.declaredCapabilities).toEqual(["text"]);
   });
 
-  it("declares no typed credential fields: authentication is the OAuth flow", () => {
+  it("declares the token-import credential fields next to the OAuth flow", () => {
     const schema = plugin.manifest.schemas.credentialInput;
-    expect(schema).toEqual({ type: "object", additionalProperties: false });
+    expect(schema).toMatchObject({
+      type: "object",
+      additionalProperties: false,
+      required: ["instance", "accessToken"],
+    });
+    expect(Object.keys((schema.properties as Record<string, unknown>)).sort()).toEqual([
+      "accessToken",
+      "instance",
+    ]);
+    // The imported token binds to an explicit https instance, as in connectOptions.
+    expect((schema.properties as Record<string, Record<string, unknown>>).instance).toMatchObject({
+      type: "string",
+      pattern: "^https://[^\\s]+$",
+    });
+    expect((schema.properties as Record<string, Record<string, unknown>>).accessToken).toEqual({
+      type: "string",
+      minLength: 1,
+    });
   });
 
   it("requires the instance, the callback and at least one scope, and rejects unknown keys", () => {

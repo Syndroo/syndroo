@@ -281,7 +281,7 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
     "provider": "mastodon",
     "packageName": "@syndroo/provider-mastodon",
     "resolvedRoot": "packages/provider-mastodon",
-    "artifactFingerprint": "ddb4d527d35fd5ac132d3c5f1b4cfc9a1b12acfe70efdd011354e912671926ac",
+    "artifactFingerprint": "0a0643c12c64c02a366b704f3630855ac04f3016ebfb98dfc6ae9a1a44e06f5e",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [
@@ -345,6 +345,21 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
         },
         "credentialInput": {
           "additionalProperties": false,
+          "properties": {
+            "accessToken": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "instance": {
+              "minLength": 1,
+              "pattern": "^https://[^\\s]+$",
+              "type": "string"
+            }
+          },
+          "required": [
+            "instance",
+            "accessToken"
+          ],
           "type": "object"
         },
         "publishOptions": {
