@@ -7,13 +7,19 @@
 // prepare is as far as it goes, so nothing is ever posted.
 //
 // Credentials come from SYNDROO_LIVE_* variables (one group per provider).
-// A provider whose group is incomplete is skipped; a provider with no
-// credential-import path (Mastodon, whose connect is OAuth-only) is
-// reported as unsupported rather than faked. State lives in a fresh
+// A provider whose group is incomplete is skipped. State lives in a fresh
 // temporary directory per run and is deleted afterwards; the real state
 // root is never touched (guarded by an assertion, not by convention).
 //
-// Mastodon is verified through the server probe instead: when
+// Mastodon runs the same local flow through its token-import entrance: the
+// connect start takes the instance as an option and answers with the OAuth
+// authorization action, which this harness never opens - it resumes with
+// { instance, accessToken } instead, and the provider verifies the token
+// remotely before a connection exists. (This needs the provider change on
+// feat/mastodon-token-connect; against an older provider the group fails
+// cleanly at the resume step.)
+//
+// Mastodon is additionally verified through the server probe: when
 // SYNDROO_LIVE_SERVER_ORIGIN, SYNDROO_LIVE_SERVER_BEARER and
 // SYNDROO_LIVE_MASTODON_CONNECTION are all set, the harness sends one
 // publish prepare (never execute) to that connection on the user's own
@@ -35,7 +41,7 @@ import path from "node:path";
 import { createLocalRuntime, loadConfig, resolveConfigPath } from "@syndroo/cli";
 import { LOCAL_PRINCIPAL_ID } from "@syndroo/cli/runtime";
 import { previewDocument } from "@syndroo/core";
-import type { CallContext, PostDocument } from "@syndroo/core";
+import type { CallContext, JsonObject, PostDocument } from "@syndroo/core";
 import { Syndroo } from "@syndroo/sdk";
 
 type Runtime = ReturnType<typeof createLocalRuntime>;
@@ -82,13 +88,16 @@ function assert(condition: boolean, message: string): void {
 type CredentialGroup = {
   readonly provider: string;
   readonly credentials: Readonly<Record<string, string>>;
+  /** Connect start options, for providers whose start declares them. */
+  readonly startOptions?: JsonObject;
+  /** The action a successful start answers with for this provider. */
+  readonly firstAction: string;
   readonly document: (connectionId: string) => PostDocument;
 };
 
 type GroupOutcome =
   | { readonly kind: "ready"; readonly group: CredentialGroup }
-  | { readonly kind: "skipped"; readonly provider: string; readonly missing: readonly string[] }
-  | { readonly kind: "unsupported"; readonly provider: string; readonly reason: string };
+  | { readonly kind: "skipped"; readonly provider: string; readonly missing: readonly string[] };
 
 const FROZEN_TEXT = "syndroo live acceptance: frozen by the harness, never posted";
 
@@ -128,6 +137,7 @@ function collectGroups(): GroupOutcome[] {
           identifier: bluesky.values["SYNDROO_LIVE_BLUESKY_HANDLE"]!,
           password: bluesky.values["SYNDROO_LIVE_BLUESKY_APP_PASSWORD"]!,
         },
+        firstAction: "credential_input",
         document: (connectionId) => ({
           content: { text: FROZEN_TEXT },
           targets: [{ provider: "bluesky", connection: connectionId }],
@@ -145,6 +155,7 @@ function collectGroups(): GroupOutcome[] {
       group: {
         provider: "devto",
         credentials: { apiKey: devto.values["SYNDROO_LIVE_DEVTO_API_KEY"]! },
+        firstAction: "credential_input",
         document: (connectionId) => ({
           content: { text: FROZEN_TEXT },
           targets: [
@@ -169,17 +180,37 @@ function collectGroups(): GroupOutcome[] {
   if (mastodon.missing.length > 0) {
     outcomes.push({ kind: "skipped", provider: "mastodon", missing: mastodon.missing });
   } else {
-    // The Mastodon provider's connect is OAuth-only: its runConnect answers
-    // a credentials resume by asking for the authorization action again
-    // ("rather than inventing a token import"). There is no public Core
-    // surface that turns a raw access token into a connection, so this
-    // group can never be driven from CI secrets. Report it, do not fake it.
-    // (Mastodon is verified through the server probe below instead.)
+    // Token import: the start declares the instance (and a redirect URI the
+    // harness never opens - no browser exists in CI) and answers open_url;
+    // the resume then carries { instance, accessToken }, which the provider
+    // verifies remotely before storing. The instance value must be the full
+    // https origin, exactly as the provider's own normalization expects.
+    const instance = mastodon.values["SYNDROO_LIVE_MASTODON_INSTANCE"]!;
     outcomes.push({
-      kind: "unsupported",
-      provider: "mastodon",
-      reason:
-        "connect is OAuth-only; the provider refuses credential import, so an access token cannot create a connection",
+      kind: "ready",
+      group: {
+        provider: "mastodon",
+        credentials: {
+          instance,
+          accessToken: mastodon.values["SYNDROO_LIVE_MASTODON_ACCESS_TOKEN"]!,
+        },
+        startOptions: {
+          instance,
+          redirectUri: "http://127.0.0.1:8765/oauth/callback/mastodon",
+          scopes: ["read:accounts", "write:statuses"],
+        },
+        firstAction: "open_url",
+        document: (connectionId) => ({
+          content: { text: FROZEN_TEXT },
+          targets: [
+            {
+              provider: "mastodon",
+              connection: connectionId,
+              options: { visibility: "private" },
+            },
+          ],
+        }),
+      },
     });
   }
 
@@ -227,13 +258,17 @@ async function runProviderSteps(
   };
 
   const started = await runtime.core.connect(
-    { type: "start", provider },
+    {
+      type: "start",
+      provider,
+      ...(group.startOptions === undefined ? {} : { options: group.startOptions }),
+    },
     context("connect", provider),
   );
   assert(started.status === "action_required", "connect start did not ask for input");
   assert(
-    started.action.type === "credential_input",
-    `connect start asked for ${started.action.type}, not credentials`,
+    started.action.type === group.firstAction,
+    `connect start asked for ${started.action.type}, not ${group.firstAction}`,
   );
   print({ provider, step, ok: true, detail: { actionType: started.action.type } });
 
@@ -399,8 +434,6 @@ async function main(): Promise<number> {
   for (const outcome of outcomes) {
     if (outcome.kind === "skipped") {
       print({ provider: outcome.provider, status: "skipped", missing: outcome.missing });
-    } else if (outcome.kind === "unsupported") {
-      print({ provider: outcome.provider, status: "unsupported", reason: outcome.reason });
     }
   }
 
@@ -416,13 +449,7 @@ async function main(): Promise<number> {
   }
 
   if (ready.length === 0 && !probeConfigured) {
-    const anyUnsupported = outcomes.some((outcome) => outcome.kind === "unsupported");
-    print({
-      live: "none",
-      note: anyUnsupported
-        ? "no verifiable live providers configured"
-        : "no live providers configured",
-    });
+    print({ live: "none", note: "no live providers configured" });
     return 0;
   }
 

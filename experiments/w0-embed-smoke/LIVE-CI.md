@@ -27,11 +27,11 @@ released to this workflow and can sit behind an approval:
 | `SYNDROO_LIVE_BLUESKY_HANDLE` | Bluesky identifier (handle or email) | |
 | `SYNDROO_LIVE_BLUESKY_APP_PASSWORD` | Bluesky **app password** | Never the account password. Create one under Bluesky Settings → Privacy and security → App passwords. |
 | `SYNDROO_LIVE_DEVTO_API_KEY` | DEV.to API key | From DEV.to Settings → Extensions → API Keys. |
+| `SYNDROO_LIVE_MASTODON_INSTANCE` | Mastodon instance origin | The full `https://` origin of the instance, e.g. `https://mastodon.social` — the provider normalizes and binds the connection to it. |
+| `SYNDROO_LIVE_MASTODON_ACCESS_TOKEN` | Mastodon access token | Issued by the instance itself: Preferences → Development → New application shows **Your access token** (grant it `read:accounts` and `write:statuses`). Verified remotely at connect; never the OAuth client secret. |
 | `SYNDROO_LIVE_SERVER_ORIGIN` | Origin of your deployed Syndroo Worker | Feeds the Mastodon server probe — see "Mastodon (server probe)" below. All three server-probe secrets must be set together. |
 | `SYNDROO_LIVE_SERVER_BEARER` | Deployment admin bearer (`API_BEARER`) of that Worker | Server probe only. This is the deployment credential from your server project, not a platform token. |
 | `SYNDROO_LIVE_MASTODON_CONNECTION` | Mastodon connection id on that Worker | Created beforehand with `syndroo server connect mastodon` against the same deployment. |
-| `SYNDROO_LIVE_MASTODON_INSTANCE` | Mastodon instance origin | Accepted by the workflow but **not verifiable** in the local layer — see "Not verified" below. |
-| `SYNDROO_LIVE_MASTODON_ACCESS_TOKEN` | Mastodon access token | Same as above. |
 
 A provider whose secrets are incomplete is skipped with a line naming the
 missing variables; with no complete group and no complete server probe
@@ -63,14 +63,18 @@ prepare is never printed.
 
 ## What a green run verifies (layer 1)
 
-Per configured provider (Bluesky, DEV.to):
+Per configured provider (Bluesky, DEV.to, Mastodon):
 
 - **The platform accepts the credentials right now.** Connect is not a
   local formality: the Bluesky provider exchanges the identifier and app
   password for a session against `bsky.social` during connect
   (`packages/provider-bluesky/src/index.ts`, `requestSession`), and the
   DEV.to provider resolves the API key with `GET /api/users/me`
-  (`packages/provider-devto/src/index.ts`, `requestIdentity`). A rejected
+  (`packages/provider-devto/src/index.ts`, `requestIdentity`). Mastodon
+  connects through its token-import entrance: the start declares the
+  instance, and the resume's access token is verified with
+  `GET /api/v1/accounts/verify_credentials` before anything is stored
+  (`packages/provider-mastodon/src/index.ts`, `verifyToken`). A rejected
   credential fails the run.
 - **The read surfaces see the connection** (`status` overview and
   connections list contain it).
@@ -90,9 +94,11 @@ Per configured provider (Bluesky, DEV.to):
 
 ## Mastodon (server probe)
 
-Mastodon is not verified in the local layer above — its connect is
-OAuth-only, so no CI secret can create a local connection (see "Not
-verified"). It is verified through the server path instead:
+The local layer above verifies a **locally created** Mastodon connection
+(token import from CI secrets). This probe verifies a different
+connection — the one stored on your deployed Worker, created through
+OAuth — so the two paths complement each other and neither substitutes
+for the other:
 
 1. Deploy your own Worker (the `server` command family) and create the
    connection there with
@@ -117,14 +123,13 @@ it.
 
 - **Actual posting.** Execute is layer 2 and a separate, future decision;
   this harness has no code path to it.
-- **Mastodon in the local layer.** Its connect is OAuth-only:
-  `runConnect` (`packages/provider-mastodon/src/index.ts`) starts an
-  authorization redirect, and a credentials resume is refused by design
-  ("rather than inventing a token import"). No public Core surface turns
-  a raw access token into a connection, so the local layer still reports
-  Mastodon as `unsupported` and never counts it as passed. Live
-  verification goes through the server probe above, whose first
-  real-deployment run is still pending.
+- **A real Mastodon token run.** The local layer's Mastodon group runs
+  on the provider's token-import entrance (`feat/mastodon-token-connect`);
+  until that change is merged, the group fails cleanly at connect
+  instead of passing. With it merged, the flow is fixture-tested end to
+  end, but no real instance token has been through CI yet — the first
+  green run is still pending, as is the server probe's first
+  real-deployment run above.
 - **Failure granularity.** At the Core surface, a rejected credential
   and an unreachable platform both surface as `CONNECT_STEP_UNKNOWN` at
   connect time (and `PROVIDER_UNAVAILABLE` at prepare). The log tells you
