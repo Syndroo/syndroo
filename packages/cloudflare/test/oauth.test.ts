@@ -525,3 +525,166 @@ describe('Worker Threads OAuth', () => {
     expect(db.batches).toBe(0);
   });
 });
+
+const MASTODON_INSTANCE = 'https://mastodon.example';
+const MASTODON_REDIRECT = `${ORIGIN}/oauth/callback/mastodon`;
+const MASTODON_CLIENT_ID = 'mastodon-client-id';
+const MASTODON_CLIENT_SECRET = 'mastodon-client-secret-canary';
+const MASTODON_ACCESS_TOKEN = 'mastodon-access-token-canary';
+
+function mastodonCallback(state: string, provider = 'mastodon'): Request {
+  return new Request(`${ORIGIN}/oauth/callback/${provider}?code=${encodeURIComponent(CODE)}&state=${encodeURIComponent(state)}`);
+}
+
+function installMastodonTransport(): { calls: string[] } {
+  const calls: string[] = [];
+  vi.stubGlobal('fetch', vi.fn(async (input: string | URL | Request) => {
+    const url = typeof input === 'string'
+      ? input
+      : input instanceof URL ? input.href : input.url;
+    calls.push(url);
+    const path = new URL(url).pathname;
+    if (path === '/api/v1/apps') {
+      return Response.json({
+        client_id: MASTODON_CLIENT_ID,
+        client_secret: MASTODON_CLIENT_SECRET,
+      });
+    }
+    if (path === '/oauth/token') {
+      return Response.json({ access_token: MASTODON_ACCESS_TOKEN });
+    }
+    if (path === '/api/v1/accounts/verify_credentials') {
+      return Response.json({
+        id: 'mastodon-account',
+        acct: 'fixture@mastodon.example',
+        url: 'https://mastodon.example/@fixture',
+      });
+    }
+    if (path === '/api/v2/instance') {
+      return Response.json({
+        configuration: { statuses: { max_characters: 500 } },
+      });
+    }
+    return new Response('unexpected request', { status: 500 });
+  }));
+  return { calls };
+}
+
+async function mastodonStart(runtimeEnv: TestEnv) {
+  const response = await worker.fetch(post('/v1/connect', {
+    type: 'start',
+    provider: 'mastodon',
+    options: {
+      instance: MASTODON_INSTANCE,
+      redirectUri: MASTODON_REDIRECT,
+      scopes: ['read:accounts', 'write:statuses'],
+    },
+  }, 'mastodon-start'), runtimeEnv);
+  const body = await responseBody(response);
+  expect(response.status, JSON.stringify(body)).toBe(200);
+  expect(body.result.status).toBe('action_required');
+  expect(body.result.action.type).toBe('open_url');
+  return body.result as {
+    connectSessionId: string;
+    stepRevision: number;
+    action: { url: string };
+  };
+}
+
+describe('Worker Mastodon OAuth', () => {
+  it('completes dynamic registration, callback storage, and callback completion without a live request', async () => {
+    const db = new FakeD1();
+    const runtimeEnv = env(db, ORIGIN);
+    const transport = installMastodonTransport();
+
+    const started = await mastodonStart(runtimeEnv);
+    const authorizationUrl = new URL(started.action.url);
+    expect(authorizationUrl.origin).toBe(MASTODON_INSTANCE);
+    expect(authorizationUrl.pathname).toBe('/oauth/authorize');
+    expect(authorizationUrl.searchParams.get('client_id')).toBe(MASTODON_CLIENT_ID);
+    expect(authorizationUrl.searchParams.get('redirect_uri')).toBe(MASTODON_REDIRECT);
+    expect(JSON.stringify(started)).not.toContain(MASTODON_CLIENT_SECRET);
+
+    const state = authorizationUrl.searchParams.get('state');
+    expect(state).toBeTruthy();
+    expect(db.sqlite.prepare(
+      'SELECT COUNT(*) AS count FROM oauth_attempts WHERE session_id=? AND provider=?',
+    ).get(started.connectSessionId, 'mastodon')).toEqual({ count: 1 });
+    // Dynamic registration is the only upstream call so far.
+    expect(transport.calls).toHaveLength(1);
+
+    const forged = await worker.fetch(post('/v1/connect', {
+      type: 'resume',
+      connectSessionId: started.connectSessionId,
+      stepRevision: started.stepRevision,
+      input: { type: 'callback_complete' },
+    }, 'mastodon-forged-complete'), runtimeEnv);
+    expect((await responseBody(forged)).result.action.type).toBe('open_url');
+    expect(transport.calls).toHaveLength(1);
+
+    const callbackResponse = await worker.fetch(mastodonCallback(state!), runtimeEnv);
+    expect(callbackResponse.status).toBe(200);
+    const callbackText = await callbackResponse.text();
+    expect(callbackText).not.toContain(CODE);
+    expect(callbackText).not.toContain(state!);
+
+    const completed = await worker.fetch(post('/v1/connect', {
+      type: 'resume',
+      connectSessionId: started.connectSessionId,
+      stepRevision: started.stepRevision,
+      input: { type: 'callback_complete' },
+    }, 'mastodon-complete'), runtimeEnv);
+    const done = await responseBody(completed);
+    expect(completed.status, JSON.stringify(done)).toBe(200);
+    expect(done.result).toMatchObject({
+      status: 'done',
+      connection: {
+        account: {
+          provider: 'mastodon',
+          accountId: 'mastodon-account',
+          origin: MASTODON_INSTANCE,
+        },
+      },
+    });
+    // Registration, token exchange, identity verification, instance limits.
+    expect(transport.calls).toHaveLength(4);
+    expect(JSON.stringify(done)).not.toContain(MASTODON_CLIENT_SECRET);
+    expect(JSON.stringify(done)).not.toContain(MASTODON_ACCESS_TOKEN);
+    expect(JSON.stringify(done)).not.toContain(CODE);
+  });
+
+  it('rejects a Mastodon callback presented under the Threads provider path', async () => {
+    const db = new FakeD1();
+    const runtimeEnv = env(db, ORIGIN);
+    installMastodonTransport();
+    const started = await mastodonStart(runtimeEnv);
+    const state = new URL(started.action.url).searchParams.get('state')!;
+
+    const mismatched = await worker.fetch(mastodonCallback(state, 'threads'), runtimeEnv);
+    expect(mismatched.status).toBe(409);
+
+    const matched = await worker.fetch(mastodonCallback(state), runtimeEnv);
+    expect(matched.status).toBe(200);
+  });
+
+  it('rejects a Mastodon redirect URI that conflicts with PUBLIC_ORIGIN', async () => {
+    const db = new FakeD1();
+    const runtimeEnv = env(db, ORIGIN);
+    installMastodonTransport();
+
+    const response = await worker.fetch(post('/v1/connect', {
+      type: 'start',
+      provider: 'mastodon',
+      options: {
+        instance: MASTODON_INSTANCE,
+        redirectUri: 'https://other.example/oauth/callback/mastodon',
+        scopes: ['read:accounts', 'write:statuses'],
+      },
+    }, 'mastodon-conflicting-redirect'), runtimeEnv);
+    const body = await responseBody(response);
+
+    expect(response.status).toBe(400);
+    expect(body.error.code).toBe('INVALID_INPUT');
+    expect(db.sqlite.prepare('SELECT COUNT(*) AS count FROM oauth_attempts').get()).toEqual({ count: 0 });
+  });
+});
