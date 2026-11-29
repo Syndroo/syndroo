@@ -141,4 +141,54 @@ describe("server JSONC configuration", () => {
       threads: { appId: "123" },
     });
   });
+
+  it("stores and removes the Mastodon instance and connection reference", async () => {
+    const root = await project();
+    const file = path.join(root, SERVER_CONFIG_FILE);
+    await fs.writeFile(
+      file,
+      `{
+  "version": 1,
+  "projectId": "f0c4f706-25a4-4df7-a84c-3b247c64abfe",
+  "scope": "default"
+}
+`,
+    );
+
+    const updated = await updateServerConfig(root, {
+      mastodon: {
+        instance: "https://mastodon.example",
+        connectionId: "conn_mastodon",
+      },
+    });
+    expect(updated.mastodon).toEqual({
+      instance: "https://mastodon.example",
+      connectionId: "conn_mastodon",
+    });
+
+    const removed = await updateServerConfig(root, {
+      mastodon: { connectionId: null },
+    });
+    expect(removed.mastodon).toEqual({
+      instance: "https://mastodon.example",
+    });
+  });
+
+  it("rejects a non-origin Mastodon instance in the project config", async () => {
+    const root = await project();
+    await fs.writeFile(
+      path.join(root, SERVER_CONFIG_FILE),
+      `{
+  "version": 1,
+  "projectId": "f0c4f706-25a4-4df7-a84c-3b247c64abfe",
+  "scope": "default",
+  "mastodon": { "instance": "https://mastodon.example/some/path" }
+}
+`,
+    );
+
+    await expect(loadServerConfig(root)).rejects.toMatchObject({
+      code: "SERVER_CONFIG_INVALID",
+    });
+  });
 });
