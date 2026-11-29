@@ -1,0 +1,52 @@
+name: Live acceptance
+
+# Manual only. This workflow spends real platform credentials, so it must
+# never run on push or pull_request. The `live-acceptance` environment lets
+# the repository owner require a human approval before any secret is
+# released to the job, and secrets should be stored on that environment
+# (see experiments/w0-embed-smoke/LIVE-CI.md).
+#
+# The harness connects, reads, previews and freezes a publish intent. It
+# never executes, so a run posts nothing.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: live-acceptance
+  cancel-in-progress: false
+
+jobs:
+  live:
+    name: live acceptance (connect / preview / prepare only)
+    runs-on: ubuntu-latest
+    environment: live-acceptance
+    env:
+      SYNDROO_LIVE_BLUESKY_HANDLE: ${{ secrets.SYNDROO_LIVE_BLUESKY_HANDLE }}
+      SYNDROO_LIVE_BLUESKY_APP_PASSWORD: ${{ secrets.SYNDROO_LIVE_BLUESKY_APP_PASSWORD }}
+      SYNDROO_LIVE_DEVTO_API_KEY: ${{ secrets.SYNDROO_LIVE_DEVTO_API_KEY }}
+      SYNDROO_LIVE_SERVER_ORIGIN: ${{ secrets.SYNDROO_LIVE_SERVER_ORIGIN }}
+      SYNDROO_LIVE_SERVER_BEARER: ${{ secrets.SYNDROO_LIVE_SERVER_BEARER }}
+      SYNDROO_LIVE_MASTODON_CONNECTION: ${{ secrets.SYNDROO_LIVE_MASTODON_CONNECTION }}
+      SYNDROO_LIVE_MASTODON_INSTANCE: ${{ secrets.SYNDROO_LIVE_MASTODON_INSTANCE }}
+      SYNDROO_LIVE_MASTODON_ACCESS_TOKEN: ${{ secrets.SYNDROO_LIVE_MASTODON_ACCESS_TOKEN }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+
+      - name: Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: npm run build
+
+      - name: Run live acceptance harness
+        run: node experiments/w0-embed-smoke/live.ts
