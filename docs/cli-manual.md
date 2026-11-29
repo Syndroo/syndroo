@@ -402,14 +402,18 @@ reads the same object from a plain JSON file.
 | `devto` | `apiKey` | Sent as the `api-key` header; identity is `GET /api/users/me`. The positional `connect devto` form works. |
 | `linkedin` | `client_id`, `client_secret` | Authorization-code flow; needs a `start` request with `redirectUri`. PKCE is deliberately absent. |
 | `threads` | `client_id`, `client_secret` | Authorization-code flow; needs a `start` request with `redirectUri`. `threads_basic` and `threads_content_publish` are requested. |
-| `mastodon` | `{}` (empty object) | Authorization-code flow with PKCE (S256); needs a `start` request with `instance`, `redirectUri` and `scopes`. |
+| `mastodon` | `instance`, `accessToken` | Authorization-code flow with PKCE (S256), or import of an access token the instance issued on its Development settings page; needs a `start` request with `instance`, `redirectUri` and `scopes`. |
 
 These five credential shapes are the ones the official provider manifests
 declare, and each was checked against the built provider's `credentialInput`
 schema. Only `bluesky` and `devto` can be started from the positional
 `connect <provider>` form; `linkedin`, `threads` and `mastodon` require connect
 options, so they are started with a whole `ConnectRequest` through
-`connect --input -`.
+`connect --input -`. For `mastodon`, `--from-env` or `--credential-file` may
+accompany that `--input` start: the session then completes by importing the
+access token instead of awaiting the browser callback (see the Mastodon
+section below). Next to any other `--input` document, a credential source is
+a usage error.
 
 ```json
 { "identifier": "you.bsky.social", "password": "APP_PASSWORD" }
@@ -551,11 +555,29 @@ constant, and it must be an `https://` URL.
    is `action_required` with an `open_url` action on
    `https://<instance>/oauth/authorize`; the pre-registered path is the one
    exercised here, while the auto-registration path needs network access and was
-   not completed in this tree. The `credentialInput` for Mastodon is an empty
-   object: `SYNDROO_CREDENTIALS='{}'` carries no fields.
+   not completed in this tree.
 3. PKCE with `S256` is used — Mastodon is the only provider here where PKCE
    support was verified. The token exchange is
    `POST https://<instance>/oauth/token`.
+
+**Token import instead of the browser step.** An instance issues an access
+token directly: *Preferences → Development → New application* shows **Your
+access token** next to the client credentials — grant it the scopes the
+connect asks for. Pair that token with the same `start` request and the
+session completes without a browser:
+
+```bash
+echo '{"type":"start","provider":"mastodon","options":{"instance":"https://mastodon.social","scopes":["read:accounts","write:statuses"],"redirectUri":"http://127.0.0.1:8765/oauth/callback/mastodon"}}' \
+  | SYNDROO_CREDENTIALS='{"instance":"https://mastodon.social","accessToken":"TOKEN"}' syndroo connect --input - --from-env --json
+```
+
+The start step still runs first, including the app registration above; the
+authorization URL it returns is not used on this path. The provider verifies
+the token with `GET /api/v1/accounts/verify_credentials` before Core stores
+anything, and the stored bundle is the same `{ instance, accessToken }` the
+OAuth flow produces. A rejected token fails the connect and stores nothing.
+The positional `connect mastodon` form still cannot start a connection; the
+import exists only alongside `--input`.
 
 Connect options: `instance`, `redirectUri`, `scopes` (all required), and
 optional `clientId`, `clientSecret`.

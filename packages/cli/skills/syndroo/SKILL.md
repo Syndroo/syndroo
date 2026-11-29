@@ -279,7 +279,10 @@ a terminal it reports the pending action and exits `0`; it never blocks.
 
 To import credentials once, use `connect <provider> --from-env` (which reads the
 user's own `SYNDROO_CREDENTIALS` variable) or `connect <provider>
---credential-file <path>`. Use `--update <connectionId>` to change a label or the
+--credential-file <path>`. Mastodon also accepts an access token the instance
+issued on its Development settings page: pair the credential source with the
+machine start (`connect --input - --from-env`), as the Mastodon section of
+`references/cli.md` describes. Use `--update <connectionId>` to change a label or the
 default flag and `--disconnect <connectionId>` to disconnect. Never ask the user
 to paste a secret into the conversation.
 
