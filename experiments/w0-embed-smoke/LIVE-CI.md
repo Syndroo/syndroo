@@ -27,14 +27,17 @@ released to this workflow and can sit behind an approval:
 | `SYNDROO_LIVE_BLUESKY_HANDLE` | Bluesky identifier (handle or email) | |
 | `SYNDROO_LIVE_BLUESKY_APP_PASSWORD` | Bluesky **app password** | Never the account password. Create one under Bluesky Settings → Privacy and security → App passwords. |
 | `SYNDROO_LIVE_DEVTO_API_KEY` | DEV.to API key | From DEV.to Settings → Extensions → API Keys. |
-| `SYNDROO_LIVE_MASTODON_INSTANCE` | Mastodon instance origin | Accepted by the workflow but **not verifiable** — see "Not verified" below. |
+| `SYNDROO_LIVE_SERVER_ORIGIN` | Origin of your deployed Syndroo Worker | Feeds the Mastodon server probe — see "Mastodon (server probe)" below. All three server-probe secrets must be set together. |
+| `SYNDROO_LIVE_SERVER_BEARER` | Deployment admin bearer (`API_BEARER`) of that Worker | Server probe only. This is the deployment credential from your server project, not a platform token. |
+| `SYNDROO_LIVE_MASTODON_CONNECTION` | Mastodon connection id on that Worker | Created beforehand with `syndroo server connect mastodon` against the same deployment. |
+| `SYNDROO_LIVE_MASTODON_INSTANCE` | Mastodon instance origin | Accepted by the workflow but **not verifiable** in the local layer — see "Not verified" below. |
 | `SYNDROO_LIVE_MASTODON_ACCESS_TOKEN` | Mastodon access token | Same as above. |
 
 A provider whose secrets are incomplete is skipped with a line naming the
-missing variables; with no complete group the run prints
-`no live providers configured` and exits 0. Use dedicated test accounts
-where you can: the credentials are real and connect performs real
-authentication against the platforms.
+missing variables; with no complete group and no complete server probe
+the run prints `no live providers configured` and exits 0. Use dedicated
+test accounts where you can: the credentials are real and connect
+performs real authentication against the platforms.
 
 ## Triggering a run
 
@@ -85,24 +88,52 @@ Per configured provider (Bluesky, DEV.to):
 - **The frozen operation reads back** through `status`, proving the
   record is durable.
 
+## Mastodon (server probe)
+
+Mastodon is not verified in the local layer above — its connect is
+OAuth-only, so no CI secret can create a local connection (see "Not
+verified"). It is verified through the server path instead:
+
+1. Deploy your own Worker (the `server` command family) and create the
+   connection there with
+   `syndroo server connect mastodon --instance <url>`. The Worker
+   completes the OAuth flow; the provider registers an app with the
+   instance dynamically, so there is no deployment-level app secret.
+2. Store the three server-probe secrets above on the same
+   `live-acceptance` environment.
+3. Each run sends one publish **prepare** (never execute) for that
+   connection through `@syndroo/sdk` — the same public client the CLI
+   server commands use. Prepare re-verifies the stored credential
+   against the instance, so a `confirmation_required` response proves
+   the connection is live right now. A missing secret of the three
+   prints a `skipped` line naming it; a failed probe fails the run.
+
+This path is built and fixture-tested, but its first run against a real
+deployment is still pending — no Worker has been deployed from this
+tree yet, and no real Mastodon authorization has been completed through
+it.
+
 ## What is not verified
 
 - **Actual posting.** Execute is layer 2 and a separate, future decision;
   this harness has no code path to it.
-- **Mastodon.** Its connect is OAuth-only: `runConnect`
-  (`packages/provider-mastodon/src/index.ts`) starts an authorization
-  redirect, and a credentials resume is refused by design ("rather than
-  inventing a token import"). No public Core surface turns a raw access
-  token into a connection, so the harness reports Mastodon as
-  `unsupported` and never counts it as passed. Verifying Mastodon live
-  needs the interactive OAuth flow (a human in a browser), e.g. the
-  line-B smoke on a developer machine.
+- **Mastodon in the local layer.** Its connect is OAuth-only:
+  `runConnect` (`packages/provider-mastodon/src/index.ts`) starts an
+  authorization redirect, and a credentials resume is refused by design
+  ("rather than inventing a token import"). No public Core surface turns
+  a raw access token into a connection, so the local layer still reports
+  Mastodon as `unsupported` and never counts it as passed. Live
+  verification goes through the server probe above, whose first
+  real-deployment run is still pending.
 - **Failure granularity.** At the Core surface, a rejected credential
   and an unreachable platform both surface as `CONNECT_STEP_UNKNOWN` at
   connect time (and `PROVIDER_UNAVAILABLE` at prepare). The log tells you
   the provider failed, not which of those two it was.
-- **The remote/server runtime.** This harness exercises the local
-  library surface only, like `smoke.ts`.
+- **The remote/server runtime beyond the probe.** The local layer
+  exercises the local library surface only, like `smoke.ts`; the
+  Mastodon server probe reaches the deployed Worker for one prepare,
+  but server-side connect, publish execution and status are not
+  exercised by this harness.
 
 ## Layer 2 (not in this change)
 

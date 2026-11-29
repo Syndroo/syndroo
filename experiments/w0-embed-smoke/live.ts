@@ -13,6 +13,15 @@
 // temporary directory per run and is deleted afterwards; the real state
 // root is never touched (guarded by an assertion, not by convention).
 //
+// Mastodon is verified through the server probe instead: when
+// SYNDROO_LIVE_SERVER_ORIGIN, SYNDROO_LIVE_SERVER_BEARER and
+// SYNDROO_LIVE_MASTODON_CONNECTION are all set, the harness sends one
+// publish prepare (never execute) to that connection on the user's own
+// deployed Worker, through @syndroo/sdk - the same public client the CLI
+// server commands use. Prepare re-verifies the stored credential against
+// the instance, so a confirmation_required response proves the connection
+// is live without posting anything.
+//
 // Every printed line is passed through a redactor that removes the exact
 // secret values supplied in the environment, so tokens and passwords
 // cannot appear in the output even inside an error message.
@@ -27,6 +36,7 @@ import { createLocalRuntime, loadConfig, resolveConfigPath } from "@syndroo/cli"
 import { LOCAL_PRINCIPAL_ID } from "@syndroo/cli/runtime";
 import { previewDocument } from "@syndroo/core";
 import type { CallContext, PostDocument } from "@syndroo/core";
+import { Syndroo } from "@syndroo/sdk";
 
 type Runtime = ReturnType<typeof createLocalRuntime>;
 
@@ -164,6 +174,7 @@ function collectGroups(): GroupOutcome[] {
     // ("rather than inventing a token import"). There is no public Core
     // surface that turns a raw access token into a connection, so this
     // group can never be driven from CI secrets. Report it, do not fake it.
+    // (Mastodon is verified through the server probe below instead.)
     outcomes.push({
       kind: "unsupported",
       provider: "mastodon",
@@ -311,6 +322,73 @@ async function runProviderSteps(
 }
 
 // ---------------------------------------------------------------------------
+// Server probe: Mastodon liveness through the user's own deployed Worker.
+// The connection was created there by `syndroo server connect mastodon`;
+// the admin bearer is the deployment credential from the server project.
+// ---------------------------------------------------------------------------
+
+type ServerProbe = {
+  readonly origin: string;
+  readonly bearer: string;
+  readonly connection: string;
+};
+
+function collectServerProbe(): ServerProbe | { readonly missing: readonly string[] } {
+  const group = readGroup("mastodon-server", [
+    "SYNDROO_LIVE_SERVER_ORIGIN",
+    "SYNDROO_LIVE_SERVER_BEARER",
+    "SYNDROO_LIVE_MASTODON_CONNECTION",
+  ]);
+  if (group.missing.length > 0) {
+    return { missing: group.missing };
+  }
+  return {
+    origin: group.values["SYNDROO_LIVE_SERVER_ORIGIN"]!,
+    bearer: group.values["SYNDROO_LIVE_SERVER_BEARER"]!,
+    connection: group.values["SYNDROO_LIVE_MASTODON_CONNECTION"]!,
+  };
+}
+
+async function runServerProbe(probe: ServerProbe): Promise<void> {
+  const client = new Syndroo({ baseUrl: probe.origin, apiKey: probe.bearer });
+  const prepared = await client.publish(
+    {
+      type: "prepare",
+      content: { text: FROZEN_TEXT },
+      targets: [
+        {
+          provider: "mastodon",
+          connection: probe.connection,
+          options: { visibility: "private" },
+        },
+      ],
+    },
+    {
+      idempotencyKey: `w0-live:mastodon:server-prepare:${new Date().toISOString()}`,
+    },
+  );
+  if (prepared.status !== "confirmation_required") {
+    throw new Error(
+      `server prepare returned ${String(prepared.status)}, not confirmation_required`,
+    );
+  }
+  // The approval token is deliberately not printed; it is a credential for
+  // an execute this harness never performs.
+  print({
+    provider: "mastodon",
+    probe: "server",
+    step: "server_prepare",
+    ok: true,
+    detail: {
+      status: prepared.status,
+      operationId: prepared.operationId,
+      expiresAt: prepared.expiresAt,
+    },
+  });
+  print({ provider: "mastodon", probe: "server", status: "pass" });
+}
+
+// ---------------------------------------------------------------------------
 
 async function main(): Promise<number> {
   const outcomes = collectGroups();
@@ -326,7 +404,18 @@ async function main(): Promise<number> {
     }
   }
 
-  if (ready.length === 0) {
+  const probe = collectServerProbe();
+  const probeConfigured = "origin" in probe;
+  if (!probeConfigured) {
+    print({
+      provider: "mastodon",
+      probe: "server",
+      status: "skipped",
+      missing: probe.missing,
+    });
+  }
+
+  if (ready.length === 0 && !probeConfigured) {
     const anyUnsupported = outcomes.some((outcome) => outcome.kind === "unsupported");
     print({
       live: "none",
@@ -337,46 +426,64 @@ async function main(): Promise<number> {
     return 0;
   }
 
-  const tempRoot = await mkdtemp(path.join(tmpdir(), "syndroo-live-"));
-  try {
-    const env: NodeJS.ProcessEnv = {
-      ...process.env,
-      XDG_CONFIG_HOME: path.join(tempRoot, "config"),
-      XDG_STATE_HOME: path.join(tempRoot, "state"),
-    };
-    const config = await loadConfig(resolveConfigPath(env), env);
-    const runtime = createLocalRuntime(config);
-    assert(
-      runtime.stateRoot.startsWith(tempRoot),
-      `state root ${runtime.stateRoot} is not inside the temporary directory`,
-    );
-    print({
-      step: "assemble",
-      ok: true,
-      detail: { stateRoot: runtime.stateRoot, temporary: true },
-    });
+  const passed: string[] = [];
+  const failed: string[] = [];
 
-    const passed: string[] = [];
-    const failed: string[] = [];
-    for (const { group } of ready) {
-      try {
-        await runProvider(runtime, group);
-        passed.push(group.provider);
-      } catch (error) {
-        failed.push(group.provider);
-        print({
-          provider: group.provider,
-          ok: false,
-          error: error instanceof Error ? error.message : String(error),
-        });
-      }
+  if (probeConfigured) {
+    try {
+      await runServerProbe(probe);
+      passed.push("mastodon-server");
+    } catch (error) {
+      failed.push("mastodon-server");
+      print({
+        provider: "mastodon",
+        probe: "server",
+        ok: false,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
-
-    print({ live: "done", passed, failed });
-    return failed.length === 0 ? 0 : 1;
-  } finally {
-    await rm(tempRoot, { recursive: true, force: true });
   }
+
+  if (ready.length > 0) {
+    const tempRoot = await mkdtemp(path.join(tmpdir(), "syndroo-live-"));
+    try {
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        XDG_CONFIG_HOME: path.join(tempRoot, "config"),
+        XDG_STATE_HOME: path.join(tempRoot, "state"),
+      };
+      const config = await loadConfig(resolveConfigPath(env), env);
+      const runtime = createLocalRuntime(config);
+      assert(
+        runtime.stateRoot.startsWith(tempRoot),
+        `state root ${runtime.stateRoot} is not inside the temporary directory`,
+      );
+      print({
+        step: "assemble",
+        ok: true,
+        detail: { stateRoot: runtime.stateRoot, temporary: true },
+      });
+
+      for (const { group } of ready) {
+        try {
+          await runProvider(runtime, group);
+          passed.push(group.provider);
+        } catch (error) {
+          failed.push(group.provider);
+          print({
+            provider: group.provider,
+            ok: false,
+            error: error instanceof Error ? error.message : String(error),
+          });
+        }
+      }
+    } finally {
+      await rm(tempRoot, { recursive: true, force: true });
+    }
+  }
+
+  print({ live: "done", passed, failed });
+  return failed.length === 0 ? 0 : 1;
 }
 
 main().then(
