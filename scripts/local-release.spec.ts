@@ -14,7 +14,7 @@ import {
 } from "./lib/local-release.js";
 
 /**
- * The local release loop packs eleven public packages and installs eight of them
+ * The local release loop packs twelve public packages and installs eight of them
  * globally. These tests pin the exact membership of both sets and the exact
  * shape of the install arguments, because three real failures motivated the
  * scripts: a bare `artifacts/...` path read by npm as a GitHub shorthand, an
@@ -24,10 +24,11 @@ import {
 
 const VERSION = "0.7.0";
 
-/** The eleven public workspaces, sorted. `@syndroo/core` is deliberately absent. */
+/** The twelve public workspaces, sorted. `@syndroo/core` is deliberately absent. */
 const PUBLIC_PACKAGES = [
   "@syndroo/cli",
   "@syndroo/cloudflare",
+  "@syndroo/drafts",
   "@syndroo/provider-bluesky",
   "@syndroo/provider-devto",
   "@syndroo/provider-linkedin",
@@ -52,7 +53,7 @@ const INSTALL_PACKAGES = [
 ] as const;
 
 describe("public workspace list", () => {
-  it("is exactly the eleven public packages and never the private Core package", () => {
+  it("is exactly the twelve public packages and never the private Core package", () => {
     assert.deepEqual(publicPackageNames(), [...PUBLIC_PACKAGES]);
     assert.equal(publicPackageNames().includes("@syndroo/core"), false);
   });
