@@ -9,9 +9,21 @@ need an instance.
 
 **Post**:
 A publishing request with shared content, target platforms, and optional
-platform-specific overrides. A publication schedule belongs to the retained
-remote path only; local publishing is immediate.
+platform-specific overrides. A Post may be published immediately or scheduled
+for later delivery. Scheduling may be carried by a local daemon on the
+operator's machine or by the retained remote path; either way, execution still
+goes through the same Core prepare and execute rules.
 _Avoid_: Publication when referring to the whole multi-platform request
+
+**Draft**:
+A Markdown file in an operator-owned folder that is the editable source for a
+Post before preparation. It carries shared content, target selections, optional
+platform-specific overrides, scheduling fields, and the content digest captured
+when it was scheduled. A scheduled Draft whose content no longer matches its
+captured digest is not delivered automatically until the operator confirms the
+change.
+_Avoid_: Internal execution intent; a Draft is source material, not the frozen
+snapshot that authorizes sending
 
 **Internal execution intent**:
 A signed snapshot of final text, target binding, payload version, and content

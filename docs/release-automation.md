@@ -1,6 +1,6 @@
 # Automated releases
 
-Syndroo uses a single synchronized version for its twelve packages.
+Syndroo uses a single synchronized version for its thirteen packages.
 
 ## Flow
 
@@ -234,7 +234,7 @@ The website dispatch is also **design-level and live-unverified**: no `repositor
 
 ### Local validation (verified locally, not a live release)
 
-`npm run test:scripts` runs `scripts/release-automation.spec.ts`, which exercises the real Release Please machinery from the installed dependency — `release-please` **17.3.0** — against `release-please-config.json`, `.release-please-manifest.json`, the node strategy and the real updaters, with an in-memory GitHub/SCM stub. It asserts that a `fix:` yields 0.7.3 and a `feat:`, `feat!:`, or `BREAKING CHANGE` footer yields 0.8.0 across all twelve workspaces, all 74 configured extra-files, the lockfile mirrors and the six `x-release-please-version` provider constants, that docs/chore/test/refactor releases nothing, that the release tag is `v0.8.0`, and that the release-please sign-off passes `dco:check`. It also proves the fixture does not mutate the checked-out versions, and covers
+`npm run test:scripts` runs `scripts/release-automation.spec.ts`, which exercises the real Release Please machinery from the installed dependency — `release-please` **17.3.0** — against `release-please-config.json`, `.release-please-manifest.json`, the node strategy and the real updaters, with an in-memory GitHub/SCM stub. It asserts that a `fix:` yields 0.7.3 and a `feat:`, `feat!:`, or `BREAKING CHANGE` footer yields 0.8.0 across all thirteen workspaces, all 82 configured extra-files, the lockfile mirrors and the six `x-release-please-version` provider constants, that docs/chore/test/refactor releases nothing, that the release tag is `v0.8.0`, and that the release-please sign-off passes `dco:check`. It also proves the fixture does not mutate the checked-out versions, and covers
 the no-tag first release: with `bootstrap-sha` in place a newer `fix:` releases
 0.7.3 while an older `feat:` before the baseline is excluded, and a no-tag
 docs-only change after the baseline releases nothing. A separate test counts

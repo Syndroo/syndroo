@@ -121,7 +121,7 @@ Contributors can build the repository without installing from npm:
 
 ```bash
 npm ci
-npm run build                 # builds all twelve build-graph packages in dependency order
+npm run build                 # builds all thirteen build-graph packages in dependency order
 node packages/cli/dist/bin.js --help
 ```
 
@@ -405,7 +405,7 @@ sandbox. The full trust and fingerprint policy is in
 
 ```bash
 npm ci
-npm run build        # build all twelve packages
+npm run build        # build all thirteen packages
 npm run check        # type-check the v1 tools and inspect built artifacts
 npm test             # per-package tests via scripts/check-v1.ts
 npm run test:v1      # the same tests under one vitest run

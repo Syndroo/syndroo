@@ -2,7 +2,7 @@
 
 ## Current release: v0.7.2
 
-The current release train has twelve source workspaces at `0.7.2` (eleven public
+The current release train has thirteen source workspaces at `0.7.2` (twelve public
 npm packages and private `@syndroo/core`). Publishing a non-draft GitHub Release
 from the exact `v0.7.2` tag **automatically** triggers the `release.yml`
 workflow, validates the release train, then publishes each missing package in
@@ -60,7 +60,7 @@ their runtime `dependencies`:
 
 ```bash
 npm ci
-npm run build                     # build all twelve packages in dependency order
+npm run build                     # build all thirteen packages in dependency order
 npm run check                     # type-check plus bundle assertions
 npm test                          # per-package test suites
 npm run test:scripts              # bundler, license and release-tool tests
