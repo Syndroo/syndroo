@@ -16,6 +16,9 @@ packages; the specs under
 older than the code. One further package, `packages/provider-x`, is registered
 in the build graph as a read-side Source package: it is not part of the v1
 publish architecture and adds no publish provider (see "Platform adapters").
+A second host-side package, `packages/drafts`, is registered in the build
+graph as the Draft layer: it is not part of the v1 publish architecture
+either, and it publishes nothing by itself (see `docs/drafts.md`).
 
 ```text
 packages/core              Private: use cases, domain, protocol, ports
@@ -27,6 +30,8 @@ packages/provider-mastodon Official Mastodon provider (text, federated)
 packages/provider-devto    Official DEV.to provider (article)
 packages/provider-x        Read-side X Source (official data archive only;
                            not a publish provider, local CLI `fetch` only)
+packages/drafts            Host-side Draft layer (one Markdown file per
+                           draft; compiles to a PostDocument)
 packages/sdk               Public HTTP client, protocol types and wait
 packages/cli               Public `syndroo`: local connect/publish/status plus
                            server workflow, renderers, runtime and bundled Skill
@@ -193,7 +198,7 @@ never be listed as a publish provider or added to the provider catalog.
 
 ```bash
 npm ci
-npm run build                     # scripts/build-v1.ts: all twelve packages, in order
+npm run build                     # scripts/build-v1.ts: all thirteen packages, in order
 npm run check                     # check:v1-tools then scripts/check-v1.ts
 npm test                          # scripts/check-v1.ts --tests
 npm run test:v1                   # the same tests under one vitest run
@@ -202,8 +207,9 @@ node scripts/server-cli-artifact-smoke.ts # packed external-project proof
 git commit --signoff              # DCO: the CI check needs a SHA range, see below
 ```
 
-All twelve packages in the build graph (the eleven v1 packages plus
-`@syndroo/provider-x`) share version `0.7.2` and Node engine
+All thirteen packages in the build graph (the eleven v1 packages plus
+`@syndroo/provider-x` and the host-side `@syndroo/drafts`) share version
+`0.7.2` and Node engine
 `>=24.19.0`. `@syndroo/core` is private and is inlined into the three built
 artifacts (`@syndroo/cli`, `@syndroo/server`, `@syndroo/cloudflare`); those
 artifacts must not list it in `dependencies`.

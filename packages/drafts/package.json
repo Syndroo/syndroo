@@ -1,0 +1,47 @@
+{
+  "bugs": {
+    "url": "https://github.com/Syndroo/syndroo/issues"
+  },
+  "description": "Host-side Draft layer for Syndroo: a Markdown file with frontmatter is the editable source of a Post (targets, schedule, status, content digest), compiled to a PostDocument for Core. No publishing happens here; the daemon that executes schedules is a separate stage.",
+  "devDependencies": {
+    "@syndroo/core": "0.7.2",
+    "@syndroo/provider-bluesky": "0.7.2",
+    "@types/node": "^26.4.0"
+  },
+  "engines": {
+    "node": ">=24.19.0"
+  },
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "files": [
+    "dist",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "homepage": "https://github.com/Syndroo/syndroo#readme",
+  "license": "Apache-2.0",
+  "main": "./dist/index.js",
+  "name": "@syndroo/drafts",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "directory": "packages/drafts",
+    "type": "git",
+    "url": "git+https://github.com/Syndroo/syndroo.git"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
+    "prepack": "npm run build",
+    "test": "vitest run"
+  },
+  "sideEffects": false,
+  "type": "module",
+  "types": "./dist/index.d.ts",
+  "version": "0.7.2"
+}

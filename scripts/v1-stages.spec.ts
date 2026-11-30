@@ -69,6 +69,7 @@ describe("architecture-v1 build order", () => {
       "@syndroo/provider-mastodon",
       "@syndroo/provider-devto",
       "@syndroo/provider-x",
+      "@syndroo/drafts",
       "@syndroo/sdk",
       "@syndroo/cli",
       "@syndroo/server",

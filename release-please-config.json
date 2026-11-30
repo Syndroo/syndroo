@@ -104,6 +104,16 @@
         },
         {
           "type": "json",
+          "path": "packages/cli/package.json",
+          "jsonpath": "$['devDependencies']['@syndroo/drafts']"
+        },
+        {
+          "type": "json",
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['packages/cli']['devDependencies']['@syndroo/drafts']"
+        },
+        {
+          "type": "json",
           "path": "packages/server/package.json",
           "jsonpath": "$.version"
         },
@@ -291,6 +301,36 @@
           "type": "json",
           "path": "package-lock.json",
           "jsonpath": "$.packages['packages/provider-x']['dependencies']['@syndroo/provider-sdk']"
+        },
+        {
+          "type": "json",
+          "path": "packages/drafts/package.json",
+          "jsonpath": "$.version"
+        },
+        {
+          "type": "json",
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['packages/drafts'].version"
+        },
+        {
+          "type": "json",
+          "path": "packages/drafts/package.json",
+          "jsonpath": "$['devDependencies']['@syndroo/core']"
+        },
+        {
+          "type": "json",
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['packages/drafts']['devDependencies']['@syndroo/core']"
+        },
+        {
+          "type": "json",
+          "path": "packages/drafts/package.json",
+          "jsonpath": "$['devDependencies']['@syndroo/provider-bluesky']"
+        },
+        {
+          "type": "json",
+          "path": "package-lock.json",
+          "jsonpath": "$.packages['packages/drafts']['devDependencies']['@syndroo/provider-bluesky']"
         },
         {
           "type": "json",

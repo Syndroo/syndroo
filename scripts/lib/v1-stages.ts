@@ -43,6 +43,14 @@ export type V1Stage = {
    * catalog generator excludes it, and no publish registry may load it.
    */
   sourcePackage?: boolean;
+  /**
+   * True for a host-side package that dev-depends on private Core for its
+   * protocol types only. Its built artifact contains no Core code (every
+   * Core import is type-only and erased), so the bundle stage treatment the
+   * check graph applies to Core dev-dependents does not apply: there is
+   * nothing to inline.
+   */
+  coreTypesOnly?: boolean;
 };
 
 /** Root `engines.node` value required of every architecture-v1 package. */
@@ -52,10 +60,13 @@ export const MIN_NODE_ENGINE = ">=24.19.0";
  * Build order for the architecture-v1 packages.
  *
  * `provider-sdk -> core -> five providers -> provider-x (source) ->
- * sdk/cli/server -> cloudflare`. Never reorder a consumer before the
- * official providers it imports. `provider-x` sits with the provider
- * packages because the CLI composes it, but it is a read-side Source
- * package (`sourcePackage`), not a sixth publish provider.
+ * drafts (host-side) -> sdk/cli/server -> cloudflare`. Never reorder a
+ * consumer before the official providers it imports. `provider-x` sits with
+ * the provider packages because the CLI composes it, but it is a read-side
+ * Source package (`sourcePackage`), not a sixth publish provider. `drafts`
+ * is the host-side Draft layer: it follows the providers because its tests
+ * pin the Bluesky limits against that package, and it precedes `cli`,
+ * whose tests exercise it.
  */
 export const STAGES: readonly V1Stage[] = [
   { dir: "provider-sdk", name: "@syndroo/provider-sdk" },
@@ -66,6 +77,7 @@ export const STAGES: readonly V1Stage[] = [
   { dir: "provider-mastodon", name: "@syndroo/provider-mastodon" },
   { dir: "provider-devto", name: "@syndroo/provider-devto" },
   { dir: "provider-x", name: "@syndroo/provider-x", sourcePackage: true },
+  { dir: "drafts", name: "@syndroo/drafts", coreTypesOnly: true },
   { dir: "sdk", name: "@syndroo/sdk" },
   { dir: "cli", name: "@syndroo/cli", bundlesCore: true },
   { dir: "server", name: "@syndroo/server", bundlesCore: true },

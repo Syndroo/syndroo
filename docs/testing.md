@@ -19,7 +19,7 @@ live-account acceptance on any provider.
 | `npm run check` | `check:v1-tools` then `scripts/check-v1.ts` | Every v1 package type-checks; each built bundle inlines private Core and keeps it out of `dependencies` |
 | `npm test` | `scripts/check-v1.ts --tests` | Every package with tests runs its own `npm test` |
 | `npm run test:v1` | `vitest --config vitest.v1.config.ts` | The same tests under one run, useful while iterating |
-| `npm run build` | `scripts/build-v1.ts` | All twelve build-graph packages build in dependency order |
+| `npm run build` | `scripts/build-v1.ts` | All thirteen build-graph packages build in dependency order |
 | `npm run check:provider-catalog` | `generate-provider-catalog.ts --check` | The checked-in CLI provider catalog matches the built official providers |
 | `npm run check:pack` | `check-v1.ts --pack` | Each stage's `npm pack --dry-run` succeeds |
 | `node scripts/server-cli-artifact-smoke.ts` | Pack existing CLI/Worker bundles and install them in a disposable external project through a bounded loopback registry | The generated project resolves exact package versions, contains no source path dependency, passes help/doctor/module import, and completes a Wrangler deploy dry run |

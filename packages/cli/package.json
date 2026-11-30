@@ -49,6 +49,7 @@
   },
   "devDependencies": {
     "@syndroo/core": "0.7.2",
+    "@syndroo/drafts": "0.7.2",
     "@syndroo/provider-sdk": "0.7.2",
     "@syndroo/provider-x": "0.7.2",
     "@syndroo/sdk": "0.7.2",
