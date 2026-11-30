@@ -428,7 +428,7 @@ describe("release automation fixture", () => {
       .map((entry) => entry.path)
       .filter((path) => !files.has(path));
     assert.deepEqual(missing, [], "extra files missing from the fixture map");
-    assert.equal(extraFiles.length, 74);
+    assert.equal(extraFiles.length, 82);
   });
 
   it("bumps a fix to 0.7.3", async () => {

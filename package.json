@@ -50,7 +50,8 @@
     "packages/provider-linkedin",
     "packages/provider-mastodon",
     "packages/provider-devto",
-    "packages/provider-x"
+    "packages/provider-x",
+    "packages/drafts"
   ],
   "scripts": {
     "build": "node scripts/build-v1.ts",

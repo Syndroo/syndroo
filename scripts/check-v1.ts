@@ -212,14 +212,18 @@ function main(): number {
     if (!licensesOk) {
       problems.push("LICENSE and NOTICE must both be present");
     }
-    if (devCoreDep !== undefined) {
+    if (devCoreDep !== undefined && stage.coreTypesOnly !== true) {
       bundleStages.push(stage.name);
     }
 
     if (problems.length === 0) {
       console.log(
         `[static] ok    ${stage.name}: engines ${MIN_NODE_ENGINE}, ${stage.corePackage === true ? "private" : "public"}, LICENSE+NOTICE` +
-          (devCoreDep === undefined ? "" : `, bundles ${PRIVATE_CORE}`),
+          (devCoreDep === undefined
+            ? ""
+            : stage.coreTypesOnly === true
+              ? `, ${PRIVATE_CORE} types only`
+              : `, bundles ${PRIVATE_CORE}`),
       );
     } else {
       staticFailures += 1;
