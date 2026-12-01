@@ -10,9 +10,11 @@
  * (`draft -> scheduled -> published / failed / missed / changed`).
  *
  * It publishes nothing and holds no state outside the files themselves: the
- * folder is the draft box. Execution — the daemon that fires at the
- * scheduled instant — is W0-3 and consumes this layer; every surface (CLI,
- * TUI, desktop, Obsidian) shares this one implementation of the format.
+ * folder is the draft box. The daemon that fires at the scheduled instant
+ * lives in this package too (`daemon.js`): it consumes this layer and a
+ * host-supplied publish function, so the package still holds no credentials
+ * and no Core runtime. Every surface (CLI, TUI, desktop, Obsidian) shares
+ * this one implementation of the format.
  */
 
 export { DraftError } from "./errors.js";
@@ -59,6 +61,36 @@ export {
 } from "./draft.js";
 
 export { compileDraft, effectiveText } from "./compile.js";
+
+export {
+  DAEMON_LAUNCHD_LABEL,
+  DAEMON_LOCK_FILE,
+  DAEMON_LOG_FILE,
+  DAEMON_MISSED_GRACE_MS,
+  DAEMON_SCAN_INTERVAL_MS,
+  DAEMON_STATE_FILE,
+  daemonPlistPath,
+  installDaemon,
+  readDaemonStatus,
+  renderDaemonPlist,
+  runDaemon,
+  scanDraftsOnce,
+  uninstallDaemon,
+  type DaemonInstallOptions,
+  type DaemonInstallResult,
+  type DaemonPlistOptions,
+  type DaemonPublish,
+  type DaemonPublishOutcome,
+  type DaemonRunOptions,
+  type DaemonScanEntry,
+  type DaemonScanOptions,
+  type DaemonScanReport,
+  type DaemonStatus,
+  type DaemonUninstallOptions,
+  type DaemonUninstallResult,
+  type LaunchctlCall,
+  type LaunchctlRunner,
+} from "./daemon.js";
 
 export {
   BLUESKY_MAX_TEXT_BYTES,
