@@ -62,6 +62,7 @@ connect [options] [provider]  Connect, update or disconnect a provider account.
 publish [options]             Prepare, execute or retry a publication.
 status [options]              Query providers, connections and operations.
 fetch [options]               Collect posts from an official X data archive.
+daemon [options] <command>    Operate the local Draft daemon.
 server [options] <command>    Initialize or operate a Cloudflare deployment.
 ```
 
@@ -351,6 +352,35 @@ the frozen plan — Chinese draft hashes, no placeholder, the plan's content
 checks re-run over the final draft contents, posters and media present,
 ledger and repository unmoved — before writing anything, and records
 the import in the ledger, so a rerun of the same window imports nothing twice.
+
+### `daemon`
+
+Local CLI only. Operates the daemon that fires scheduled
+[Drafts](drafts.md): the full contract is in [daemon.md](daemon.md). The
+daemon scans one draft folder every 60 seconds; a Draft due within the
+120-second grace window is digest-checked and published in-process
+(prepare, then execute of the intent that prepare just froze — the
+`publish --yes` model), a Draft edited after scheduling is marked
+`changed` unsent, and a Draft older than the grace window is marked
+`missed` and never sent unattended.
+
+Unverified: the daemon is fixture-tested (unit tests plus one full scan
+against the fake provider). The launchd live acceptance on a Mac has not
+been run yet.
+
+| Command | Effect |
+| --- | --- |
+| `daemon run --drafts <dir>` | Run the daemon in the foreground until signalled. Refuses to start when a live daemon already holds the folder's lock. |
+| `daemon install --drafts <dir>` | Write `~/Library/LaunchAgents/com.syndroo.daemon.plist` with the absolute Node and CLI paths resolved at install time, and load it on macOS. |
+| `daemon uninstall` | Unload (macOS) and remove the launchd agent; a no-op report when not installed. |
+| `daemon status --drafts <dir>` | Report running state, pid, last scan, pending and missed counts from the daemon's own state file. |
+
+```bash
+syndroo daemon run --drafts ~/drafts
+syndroo daemon status --drafts ~/drafts --json
+syndroo daemon install --drafts ~/drafts
+syndroo daemon uninstall
+```
 
 ## Configuration
 

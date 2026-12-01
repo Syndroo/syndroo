@@ -26,6 +26,16 @@ in the same prepare → execute shape. It is local-CLI only — no server or SDK
 surface carries it — and it never touches a network: the archive is a file the
 user downloads from X. See "Collecting from X" below.
 
+A fifth local family, `daemon`, operates the local Draft daemon: it scans a
+folder of Markdown Drafts every minute and publishes the ones whose
+`scheduled_at` has arrived, through the same Core publish calls (an in-process
+prepare, then execute of the intent it just froze — the `publish --yes`
+model). A Draft edited after scheduling is never sent (its digest no longer
+matches) and a Draft whose instant passed while the daemon was down is
+marked `missed`, never sent late. `daemon install` registers it as a launchd
+agent on macOS. The daemon is fixture-tested; its launchd live acceptance on
+a real Mac is still pending.
+
 The repository prepares a `0.7.0` npm release; registry availability is not
 implied by this file. If the CLI is missing and the user asks you to install it,
 establish the context before installing:
