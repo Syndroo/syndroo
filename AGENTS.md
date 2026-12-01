@@ -31,7 +31,9 @@ packages/provider-devto    Official DEV.to provider (article)
 packages/provider-x        Read-side X Source (official data archive only;
                            not a publish provider, local CLI `fetch` only)
 packages/drafts            Host-side Draft layer (one Markdown file per
-                           draft; compiles to a PostDocument)
+                           draft; compiles to a PostDocument) and the local
+                           daemon engine that fires scheduled Drafts through
+                           a host-supplied publish function
 packages/sdk               Public HTTP client, protocol types and wait
 packages/cli               Public `syndroo`: local connect/publish/status plus
                            server workflow, renderers, runtime and bundled Skill

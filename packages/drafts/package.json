@@ -2,7 +2,7 @@
   "bugs": {
     "url": "https://github.com/Syndroo/syndroo/issues"
   },
-  "description": "Host-side Draft layer for Syndroo: a Markdown file with frontmatter is the editable source of a Post (targets, schedule, status, content digest), compiled to a PostDocument for Core. No publishing happens here; the daemon that executes schedules is a separate stage.",
+  "description": "Host-side Draft layer for Syndroo: a Markdown file with frontmatter is the editable source of a Post (targets, schedule, status, content digest), compiled to a PostDocument for Core. No publishing happens here by itself; the package also carries the local daemon that fires scheduled Drafts through a host-supplied publish function.",
   "devDependencies": {
     "@syndroo/core": "0.7.2",
     "@syndroo/provider-bluesky": "0.7.2",

@@ -11,11 +11,13 @@ write Draft files through it, compile a Draft into the `PostDocument` the
 publish flow already accepts, and hand that document to Core. The layer
 itself publishes nothing and holds no credentials.
 
-> **Status.** The Draft layer is built and tested. Nothing consumes it on a
-> schedule yet: the local Daemon that will fire scheduled Drafts is a later
-> stage (W0-3). Until then a Draft can be compiled and prepared through any
-> host that embeds the local runtime, but a `scheduled_at` instant passing
-> does not send anything by itself.
+> **Status.** The Draft layer is built and tested, and the local daemon
+> that fires scheduled Drafts is built with it ([daemon.md](daemon.md)):
+> `syndroo daemon run --drafts <folder>` scans the folder every minute and
+> publishes due Drafts through Core. The daemon is fixture-tested against
+> a fake provider; its launchd live acceptance on a Mac is still pending,
+> so a `scheduled_at` instant is only known to fire once that acceptance
+> has run on a real machine.
 
 ## File format
 
@@ -147,6 +149,11 @@ the lifecycle operations (`scheduleDraft`, `unscheduleDraft`,
 `recordPublished`), digest helpers (`contentDigestOf`, `verifyDraftDigest`),
 the compiler (`compileDraft`) and the validator (`validateDraft`), plus the
 frontmatter subset (`parseFrontmatter`, `renderFrontmatter`) for shells
-that need it directly. The package has no runtime dependencies; it imports
-Core's protocol types only, so hosts compose it next to the local runtime
-without pulling Core into a second artifact.
+that need it directly. The package also carries the daemon engine
+(`scanDraftsOnce`, `runDaemon`, `readDaemonStatus`) and the launchd
+install surface (`renderDaemonPlist`, `installDaemon`, `uninstallDaemon`)
+documented in [daemon.md](daemon.md); the daemon publishes only through a
+publish function the host supplies, so the package still holds no
+credentials and no Core runtime. The package has no runtime dependencies;
+it imports Core's protocol types only, so hosts compose it next to the
+local runtime without pulling Core into a second artifact.

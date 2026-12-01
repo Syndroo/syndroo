@@ -235,6 +235,34 @@ or repository moved (`FETCH_PLAN_STALE`). A write-phase failure returns
 returns its recorded result and writes nothing. The import ledger lives in
 the state root and is reported by `status --fetch`.
 
+## `daemon`
+
+Local CLI only, like `fetch`: it operates the Draft layer's firing stage and
+reaches Core only through the ordinary publish calls. The full contract is
+`docs/daemon.md`; the Draft format is `docs/drafts.md`.
+
+```text
+syndroo daemon run --drafts <dir>        # foreground, scans every 60 s
+syndroo daemon status --drafts <dir>     # running? last scan, pending, missed
+syndroo daemon install --drafts <dir>    # launchd agent (macOS)
+syndroo daemon uninstall                 # unload and remove the agent
+```
+
+A scan publishes a `scheduled` Draft whose instant is due within the
+120-second grace window: the body digest captured at scheduling must still
+match (a mismatch marks the Draft `changed`, unsent), then an in-process
+prepare is executed immediately — the `publish --yes` model, with a stable
+per-Draft idempotency key. A Draft older than the grace window is marked
+`missed` and is never sent unattended; reschedule it or publish it
+deliberately. Only a `succeeded` execution marks the Draft `published` and
+writes the operation id back. `daemon run` refuses to start when a live
+daemon already holds the folder's `daemon.lock` (`DAEMON_ALREADY_RUNNING`,
+exit `2`). The daemon's lock, state file and log live in the draft folder,
+never in the state root, and the log never carries credentials or tokens.
+
+Unverified: fixture-tested only; the launchd live acceptance on a Mac has
+not been run.
+
 ## Credential fields
 
 | Provider | Fields |
