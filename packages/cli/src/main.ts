@@ -7,6 +7,7 @@ import type { CliIo } from "./io.js";
 import type { LocalRuntimeOverrides } from "./runtime/local/composition.js";
 import { createCommandContext, usageError, type CommandContext } from "./commands/context.js";
 import { runConnect, type ConnectOptions } from "./commands/connect.js";
+import { registerDaemonCommands } from "./commands/daemon.js";
 import { runFetch, type FetchOptions } from "./commands/fetch.js";
 import { runPublish, type PublishOptions } from "./commands/publish.js";
 import { runStatus, type StatusOptions } from "./commands/status.js";
@@ -27,7 +28,14 @@ import { cliVersion } from "./version.js";
 
 type DispatchOperation = Operation | "server";
 
-const COMMANDS: readonly DispatchOperation[] = ["connect", "publish", "status", "fetch", "server"];
+const COMMANDS: readonly DispatchOperation[] = [
+  "connect",
+  "publish",
+  "status",
+  "fetch",
+  "daemon",
+  "server",
+];
 
 /**
  * Global flags, extracted before Commander sees the line.
@@ -612,6 +620,8 @@ function attachCommands(
 
       state.exit = await runFetch(ctx, fetchOptions);
     });
+
+  registerDaemonCommands(program, ensureContext, state);
 }
 
 function collectTo(value: string, previous: readonly string[]): readonly string[] {

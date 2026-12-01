@@ -137,12 +137,13 @@ describe("syndroo machine surface (real process)", () => {
       expect(run.stdout).toContain("Commands:");
       const commandLines = run.stdout
         .split("\n")
-        .filter((line) => /^ {2}(connect|publish|status|fetch)\b/.test(line));
+        .filter((line) => /^ {2}(connect|publish|status|fetch|daemon)\b/.test(line));
       expect(commandLines.map((line) => line.trim().split(" ")[0])).toEqual([
         "connect",
         "publish",
         "status",
         "fetch",
+        "daemon",
       ]);
       expect(stateRootExists(box)).toBe(false);
       expect(run.socketLog).toBe("");

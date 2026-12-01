@@ -8,8 +8,11 @@ import { EXIT_CODE, type ExitCode } from "../exit-codes.js";
  * a local-CLI-only command family (archive Source + Core collect domain)
  * that speaks the same envelope and exit-code contract without adding a
  * Core wire operation, so the server and SDK surfaces do not carry it.
+ * `daemon` is the same kind of local-only family: it operates the Draft
+ * layer's firing stage and reaches Core only through the ordinary publish
+ * calls, so it adds no wire operation either.
  */
-export type Operation = "connect" | "publish" | "status" | "fetch";
+export type Operation = "connect" | "publish" | "status" | "fetch" | "daemon";
 
 /** Server management is a CLI-local surface, not a Core protocol operation. */
 export type ServerSubcommand =
@@ -347,6 +350,13 @@ const MESSAGES: Readonly<Record<string, string>> = {
   FETCH_MEDIA_MISSING: "Media bytes named by the plan are missing.",
   FETCH_EXECUTION_UNKNOWN:
     "A previous execution of this plan ended with an unknown outcome. Inspect the target repository before retrying.",
+  DAEMON_ALREADY_RUNNING: "A daemon already runs for this draft folder.",
+  DAEMON_LOCK_UNREADABLE:
+    "The daemon lock holds no readable owner record. Inspect the draft folder before removing it.",
+  DAEMON_DRAFTS_UNREADABLE: "The draft folder could not be read.",
+  DAEMON_INSTALL_INVALID:
+    "The daemon installation is not valid: the node path, the CLI entry, the Node version or the draft folder failed validation.",
+  DAEMON_LAUNCHCTL_FAILED: "launchctl could not load or unload the daemon agent.",
 };
 
 export function staticMessage(code: string): string {
