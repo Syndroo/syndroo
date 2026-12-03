@@ -26,7 +26,7 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
     "provider": "bluesky",
     "packageName": "@syndroo/provider-bluesky",
     "resolvedRoot": "packages/provider-bluesky",
-    "artifactFingerprint": "c4493a116be8b15a8476d0bd6714d2cb4a739c7aac6c35465b0510b893509e78",
+    "artifactFingerprint": "485cc35fc05630b3474af8add1b56348452b9a24cc2a762676cd4b6738502fd1",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [
@@ -79,14 +79,14 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
           "type": "object"
         }
       },
-      "version": "0.7.2"
+      "version": "0.8.0"
     }
   },
   {
     "provider": "devto",
     "packageName": "@syndroo/provider-devto",
     "resolvedRoot": "packages/provider-devto",
-    "artifactFingerprint": "ce7931015ede9442cba49a86dbf59935015fc9f3150d7257758b0c728853e583",
+    "artifactFingerprint": "1e57e532772b4746b34f33de7522aa7322dd9f404bd65ae9bbd867e9bc9774ef",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [
@@ -163,14 +163,14 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
           "type": "object"
         }
       },
-      "version": "0.7.2"
+      "version": "0.8.0"
     }
   },
   {
     "provider": "linkedin",
     "packageName": "@syndroo/provider-linkedin",
     "resolvedRoot": "packages/provider-linkedin",
-    "artifactFingerprint": "08e6cd0ee520d01af7c63735022f8d40f79d43bf5d18c914067d9c83d20929a4",
+    "artifactFingerprint": "d50bfd0d7fef6aba0a26281d564e8e325c9f828a198759d62d7ea00483f81c03",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [
@@ -274,14 +274,14 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
           "type": "object"
         }
       },
-      "version": "0.7.2"
+      "version": "0.8.0"
     }
   },
   {
     "provider": "mastodon",
     "packageName": "@syndroo/provider-mastodon",
     "resolvedRoot": "packages/provider-mastodon",
-    "artifactFingerprint": "0a0643c12c64c02a366b704f3630855ac04f3016ebfb98dfc6ae9a1a44e06f5e",
+    "artifactFingerprint": "995a0eaaa4e51b8175ebd98d520c1626d718be0051aa1705968e919be92ffab1",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [
@@ -376,14 +376,14 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
           "type": "object"
         }
       },
-      "version": "0.7.2"
+      "version": "0.8.0"
     }
   },
   {
     "provider": "threads",
     "packageName": "@syndroo/provider-threads",
     "resolvedRoot": "packages/provider-threads",
-    "artifactFingerprint": "760f3e31ab4f43a4e0ad27b6187b134f08c48fa9a69aaf0162bc2db8d5c48aa0",
+    "artifactFingerprint": "de21b3567428937bfe606b17e44beb5198f376d92521144a2148e757fc4bed5b",
     "manifest": {
       "apiVersion": 1,
       "declaredCapabilities": [
@@ -477,7 +477,7 @@ export const BUILTIN_PROVIDER_CATALOG: readonly BuiltinProviderCatalogEntry[] = 
           "type": "object"
         }
       },
-      "version": "0.7.2"
+      "version": "0.8.0"
     }
   }
 ];
