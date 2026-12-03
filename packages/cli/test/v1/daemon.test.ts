@@ -55,6 +55,12 @@ async function statusOf(file: string): Promise<string> {
   return draftStatus(parseDraftFile(await fs.readFile(file, "utf8")));
 }
 
+/** The same instant rendered with a +09:00 offset, as a JST operator's file carries it. */
+function jstIso(date: Date): string {
+  const shifted = new Date(date.getTime() + 9 * 3_600_000);
+  return shifted.toISOString().replace(/Z$/, "+09:00");
+}
+
 async function waitFor(predicate: () => Promise<boolean>, timeoutMs = 15_000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -161,6 +167,73 @@ describe("daemon run (fake provider, one scan)", () => {
     expect(log).toContain("daemon started");
     expect(log).toContain("published");
     expect(log).not.toContain(FAKE_SECRET_CANARY);
+  }, 60_000);
+
+  it("publishes a due Draft whose scheduled_at carries a +09:00 offset", async () => {
+    const box = await sandbox("syndroo-cli-daemon-");
+    boxes.push(box);
+
+    let sent = 0;
+    const transport: ProviderTransport = {
+      async request() {
+        sent += 1;
+        return { type: "response", status: 200, headers: {}, body: "{}" };
+      },
+    };
+    const overrides = { providers: fakeRegistry(), transport };
+
+    // Same connect preamble as the three-Draft scan above: the fake
+    // provider must be connected before the daemon can publish for it.
+    const config = await loadConfig(resolveConfigPath(box.env, undefined), box.env);
+    const runtime = createLocalRuntime(config, overrides);
+    const ctx = {
+      principalId: LOCAL_PRINCIPAL_ID,
+      signal: new AbortController().signal,
+      idempotencyKey: "daemon-test-connect",
+    };
+    const started = await runtime.core.connect({ type: "start", provider: "fake" }, ctx);
+    if (started.status !== "action_required") {
+      throw new Error("fake connect did not ask for credentials");
+    }
+    const connected = await runtime.core.connect(
+      {
+        type: "resume",
+        connectSessionId: started.connectSessionId,
+        stepRevision: started.stepRevision,
+        input: { type: "credentials", credentials: { canary: FAKE_SECRET_CANARY } },
+      },
+      ctx,
+    );
+    expect(connected.status).toBe("done");
+
+    const draftsDir = path.join(box.root, "drafts");
+    await fs.mkdir(draftsDir, { recursive: true });
+    // The Mac acceptance shape: the instant is 30 s past, but written with
+    // a +09:00 offset instead of Z. The daemon's raw key carried that `+`
+    // into Core, whose key alphabet refuses it as INVALID_INPUT.
+    const dueFile = await writeScheduledDraft(
+      draftsDir,
+      "due-jst.md",
+      jstIso(new Date(Date.now() - 30_000)),
+      "Due, written with a +09:00 offset.",
+    );
+
+    const controller = new AbortController();
+    const running = runCli(["daemon", "run", "--drafts", draftsDir], {
+      env: box.env,
+      cwd: box.root,
+      overrides,
+      signal: controller.signal,
+    });
+
+    await waitFor(async () => (await statusOf(dueFile)) === "published");
+    controller.abort();
+    const result = await running;
+
+    expect(result.exit).toBe(0);
+    expect(sent).toBe(1);
+    const dueText = await fs.readFile(dueFile, "utf8");
+    expect(dueText).toMatch(/operation_id: \S+/);
   }, 60_000);
 
   it("refuses to start when a live daemon holds the folder lock", async () => {
