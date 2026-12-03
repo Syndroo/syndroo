@@ -51,7 +51,7 @@ export { parseArchive, parseArchiveAccount, parseArchiveDate, parseYtdArray, toT
 export type { XArchiveAccount } from "./archive.js";
 
 /** Package version. Must stay identical to `package.json` `version`. */
-export const X_PROVIDER_VERSION = "0.7.2"; // x-release-please-version
+export const X_PROVIDER_VERSION = "0.8.0"; // x-release-please-version
 
 /** Source id. Also the package-name suffix. */
 export const X_SOURCE_ID = "x";

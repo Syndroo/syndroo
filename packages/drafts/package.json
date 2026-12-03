@@ -4,8 +4,8 @@
   },
   "description": "Host-side Draft layer for Syndroo: a Markdown file with frontmatter is the editable source of a Post (targets, schedule, status, content digest), compiled to a PostDocument for Core. No publishing happens here by itself; the package also carries the local daemon that fires scheduled Drafts through a host-supplied publish function.",
   "devDependencies": {
-    "@syndroo/core": "0.7.2",
-    "@syndroo/provider-bluesky": "0.7.2",
+    "@syndroo/core": "0.8.0",
+    "@syndroo/provider-bluesky": "0.8.0",
     "@types/node": "^26.4.0"
   },
   "engines": {
@@ -43,5 +43,5 @@
   "sideEffects": false,
   "type": "module",
   "types": "./dist/index.d.ts",
-  "version": "0.7.2"
+  "version": "0.8.0"
 }
