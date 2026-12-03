@@ -377,6 +377,25 @@ export async function readDaemonStatus(draftsDir: string): Promise<DaemonStatus>
 // ---------------------------------------------------------------------------
 
 /**
+ * The scheduled instant as it enters the idempotency key.
+ *
+ * Core accepts only `[A-Za-z0-9._:-]` in an idempotency key, so the raw
+ * frontmatter text cannot go in verbatim: an offset form such as
+ * `2026-12-03T22:17:54+09:00` carries a `+`, and Core refuses the publish
+ * as INVALID_INPUT. Normalizing through Date.parse to the UTC `Z` form
+ * keeps every character inside the alphabet, and the same instant written
+ * under a different offset yields the same key. An instant that does not
+ * parse keeps its raw text, exactly as before.
+ */
+function keyInstant(scheduledAt: string | undefined): string {
+  if (scheduledAt === undefined) {
+    return "";
+  }
+  const parsed = Date.parse(scheduledAt);
+  return Number.isNaN(parsed) ? scheduledAt : new Date(parsed).toISOString();
+}
+
+/**
  * Fire one due Draft: digest gate first, then compile, then publish.
  *
  * Returns the scan entry and the Draft's status afterwards. Every failure
@@ -406,7 +425,7 @@ async function fireDraft(
     return { entry: { ...base, action: "failed", reason: errorCodeOf(error) }, status: "failed" };
   }
 
-  const key = `daemon:${id ?? path.basename(file)}:${draftScheduledAt(draft) ?? ""}`;
+  const key = `daemon:${id ?? path.basename(file)}:${keyInstant(draftScheduledAt(draft))}`;
   let outcome: DaemonPublishOutcome;
   try {
     outcome = await options.publish(document, key);

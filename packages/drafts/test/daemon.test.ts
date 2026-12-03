@@ -95,6 +95,29 @@ describe("daemon scan classification", () => {
     expect(text).toContain("operation_id: op-123");
   });
 
+  it("normalizes the key's scheduled instant: a +09:00 offset and the Z form of one instant give one Core-legal key", async () => {
+    // 2026-11-30T11:59:30Z is NOW - 30 s: due, inside the grace window.
+    // The second form is the same instant as a JST operator's file carries
+    // it; before the normalization its `+` fell outside Core's idempotency
+    // key alphabet and the publish was refused as INVALID_INPUT.
+    const forms = ["2026-11-30T11:59:30.000Z", "2026-11-30T20:59:30+09:00"];
+    const keys: string[] = [];
+    for (const scheduledAt of forms) {
+      const dir = await tempDir("syndroo-daemon-");
+      const file = await writeScheduled(dir, "tz.md", scheduledAt);
+      const calls = { count: 0, keys: [] as string[] };
+      const report = await scanDraftsOnce({ draftsDir: dir, publish: recordingPublish(calls), now: NOW });
+      expect(report.entries.find((entry) => entry.file === file)?.action).toBe("published");
+      expect(calls.count).toBe(1);
+      keys.push(calls.keys[0] ?? "");
+    }
+    expect(keys[0]).toBe("daemon:tz:2026-11-30T11:59:30.000Z");
+    expect(keys[1]).toBe(keys[0]);
+    // The alphabet Core's requestIdentity admits, at most 128 characters.
+    expect(keys[0]).toMatch(/^[A-Za-z0-9._:-]{1,128}$/);
+    expect(keys[0]).not.toContain("+");
+  });
+
   it("treats the grace boundary exactly: at the window it fires, past it the Draft is missed", async () => {
     const dir = await tempDir("syndroo-daemon-");
     const atBoundary = await writeScheduled(

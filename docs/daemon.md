@@ -55,9 +55,11 @@ blank-line reflows do not change the digest; any character edit does.
 and published through Core in the same process: a prepare, immediately
 followed by execute of the intent that prepare just froze — the
 `publish --yes` model. The daemon's per-Draft idempotency key is stable
-(`daemon:<draft id>:<scheduled_at>`), so a daemon that crashes between
-execute and write-back replays the same logical call after restart instead
-of sending twice. Only an execution status of `succeeded` marks the Draft
+(`daemon:<draft id>:<scheduled instant, normalized to UTC>`), so a daemon
+that crashes between execute and write-back replays the same logical call
+after restart instead of sending twice. The instant is normalized because
+Core's idempotency-key alphabet excludes `+`: the same instant written
+with a `+09:00` offset or a `Z` must produce the same key. Only an execution status of `succeeded` marks the Draft
 `published` and writes the Core operation id into `operation_id`; any other
 outcome marks it `failed` with the reason recorded in the log. One Draft's
 failure never stops the scan.
