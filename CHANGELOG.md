@@ -3,6 +3,23 @@
 All notable Syndroo changes are recorded here. Releases use Semantic
 Versioning and matching `v<version>` Git tags.
 
+## [0.8.0](https://github.com/Syndroo/syndroo/compare/v0.7.2...v0.8.0) (2026-12-03)
+
+
+### Features
+
+* **cli:** collect X posts from the official data archive (fetch) ([#10](https://github.com/Syndroo/syndroo/issues/10)) ([c5b5ebd](https://github.com/Syndroo/syndroo/commit/c5b5ebd0ef2b0f3ba3634404565ae1d8e13c5cc9))
+* **drafts:** W0-2 draft layer (@syndroo/drafts) ([#15](https://github.com/Syndroo/syndroo/issues/15)) ([6a79d03](https://github.com/Syndroo/syndroo/commit/6a79d03062aa46add6d07d4a205456e99d08fae9))
+* **drafts:** W0-3 daemon with launchd scheduling ([#16](https://github.com/Syndroo/syndroo/issues/16)) ([bd7f358](https://github.com/Syndroo/syndroo/commit/bd7f35812a3b717a21e3dbc84472d5154aa9bf37))
+* **provider-mastodon:** access-token credential connect ([#14](https://github.com/Syndroo/syndroo/issues/14)) ([bd58f48](https://github.com/Syndroo/syndroo/commit/bd58f480998ee36af8d3bfa06a7fb5141bec496b))
+* **server:** Mastodon OAuth on the Cloudflare Worker and server connect mastodon ([#13](https://github.com/Syndroo/syndroo/issues/13)) ([e5b5630](https://github.com/Syndroo/syndroo/commit/e5b563086a474538b8de21b7daf9a582a8661c51))
+
+
+### Bug Fixes
+
+* **cli:** status --fetch help no longer promises fetch runs ([#11](https://github.com/Syndroo/syndroo/issues/11)) ([d4981be](https://github.com/Syndroo/syndroo/commit/d4981be3fe851a6088b0cca3f9e33040f76ae8de))
+* **drafts:** normalize the daemon idempotency key's scheduled instant ([#17](https://github.com/Syndroo/syndroo/issues/17)) ([5b014e3](https://github.com/Syndroo/syndroo/commit/5b014e36ec981e8bdf2e435d91caa4be03dcd964))
+
 ## 0.7.2 — 2026-11-05
 
 Stable maintenance release based on the published 0.7.0 train.
